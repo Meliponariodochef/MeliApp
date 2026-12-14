@@ -42,24 +42,13 @@ interface NavbarProps {
 
 const MeliAppLogo = () => (
   <div className="flex items-center space-x-2 sm:space-x-3 group min-w-0">
-    <div className="relative w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-amber-400 via-amber-500 to-emerald-500 p-0.5 shadow-md transition-transform duration-300 group-hover:scale-105 shrink-0">
-      <div className="w-full h-full bg-emerald-950 rounded-[10px] sm:rounded-[14px] flex items-center justify-center overflow-hidden relative">
-        {/* Subtle background glow */}
-        <div className="absolute inset-0 bg-gradient-to-tr from-amber-500/20 via-emerald-500/10 to-transparent" />
-        
-        {/* Logo SVG Icon: Honeycomb + Stingless Bee + Forest Leaf */}
-        <svg className="w-4.5 h-4.5 sm:w-6 sm:h-6 relative z-10" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-          {/* Honeycomb Hexagon Frame */}
-          <path d="M12 2.5L20 7.1V16.9L12 21.5L4 16.9V7.1L12 2.5Z" stroke="#F59E0B" strokeWidth="1.8" strokeLinejoin="round" fill="#183d2e" fillOpacity="0.6" />
-          
-          {/* Central Leaf (Forest Iconography) */}
-          <path d="M12 6.5C9.8 9 8.5 11.2 8.5 13.5C8.5 15.4 10.1 17 12 17C13.9 17 15.5 15.4 15.5 13.5C15.5 11.2 14.2 9 12 6.5Z" fill="#10B981" fillOpacity="0.85" />
-          
-          {/* Stingless Bee Wings & Gold Stripe */}
-          <path d="M7.5 11.5C9 10 11 9.5 12.5 9.5C14 9.5 16 10 17.5 11.5" stroke="#FBBF24" strokeWidth="1.6" strokeLinecap="round" />
-          <path d="M9 13.8H15" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round" />
-          <circle cx="12" cy="14" r="1.3" fill="#FEF08A" />
-        </svg>
+    <div className="relative w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-amber-400 via-amber-500 to-emerald-500 p-0.5 shadow-md transition-transform duration-300 group-hover:scale-105 shrink-0">
+      <div className="w-full h-full bg-[#f3e6c8] rounded-[10px] sm:rounded-[14px] flex items-center justify-center overflow-hidden">
+        <img
+          src="/assets/aistudio/APP_Image_i3n770i3n770i3n7_2f8f8df2.jpeg"
+          alt="App Meliponário do Chef"
+          className="w-full h-full object-cover"
+        />
       </div>
     </div>
 
@@ -127,11 +116,10 @@ export const Navbar: React.FC<NavbarProps> = ({
       ]
     },
     {
-      name: 'Biodiversidade & Mercado',
+      name: 'Biodiversidade & Flora',
       items: [
         { id: 'species', label: 'Guia de Espécies ASF', icon: BookOpen, desc: 'Catálogo de abelhas nativas sem ferrão' },
         { id: 'flora', label: 'Flora Meliponófila', icon: Flower2, desc: 'Árvores e arbustos nativos para pasto' },
-        { id: 'marketplace', label: 'Marketplace', icon: ShoppingBag, badgeText: 'Oficial', desc: 'Comércio de colônias, matrizes e caixas' },
       ]
     }
   ];
@@ -186,6 +174,21 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Action Buttons Right */}
           <div className="flex items-center space-x-1 sm:space-x-2 shrink-0">
             
+            {/* Marketplace Button (next to MeliBot IA) */}
+            <button
+              onClick={() => handleSelectTab('marketplace')}
+              title="Marketplace Oficial • Comércio de colônias, matrizes e caixas"
+              className={`flex items-center space-x-1 sm:space-x-1.5 px-1.5 sm:px-3 py-1.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-bold shadow-xs transition-all transform hover:scale-[1.02] border cursor-pointer ${
+                activeTab === 'marketplace'
+                  ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-emerald-950 border-amber-300 shadow-sm'
+                  : 'bg-emerald-900/90 hover:bg-emerald-800 text-amber-200 border-amber-400/40'
+              }`}
+            >
+              <ShoppingBag className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${activeTab === 'marketplace' ? 'text-emerald-950' : 'text-amber-400'}`} />
+              <span className="hidden sm:inline">Marketplace</span>
+              <span className="sm:hidden text-[10px] font-black">Loja</span>
+            </button>
+
             {/* AI Advisor Button */}
             <button
               onClick={onOpenAiAdvisor}
@@ -450,6 +453,18 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             {/* Quick Actions Footer inside Mobile Drawer */}
             <div className="mt-4 pt-3 border-t border-stone-800 grid grid-cols-2 gap-2">
+              <button
+                onClick={() => handleSelectTab('marketplace')}
+                className={`flex items-center justify-center space-x-1.5 font-bold p-2.5 rounded-xl text-xs shadow-sm cursor-pointer border ${
+                  activeTab === 'marketplace'
+                    ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-emerald-950 border-amber-300'
+                    : 'bg-emerald-900 hover:bg-emerald-800 text-amber-200 border-amber-400/40'
+                }`}
+              >
+                <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                <span>Marketplace</span>
+              </button>
+
               <button
                 onClick={() => {
                   setMobileMenuOpen(false);

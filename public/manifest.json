@@ -4,14 +4,16 @@
   "description": "Aplicativo completo para gerenciamento de meliponários, colmeias de abelhas sem ferrão, controle de produção e manejos offline.",
   "icons": [
     {
-      "src": "assets/icon-192.png",
-      "type": "image/png",
-      "sizes": "192x192"
+      "src": "/assets/aistudio/APP_Image_i3n770i3n770i3n7_2f8f8df2.jpeg",
+      "type": "image/jpeg",
+      "sizes": "192x192",
+      "purpose": "any"
     },
     {
-      "src": "assets/icon-512.png",
-      "type": "image/png",
-      "sizes": "512x512"
+      "src": "/assets/aistudio/APP_Image_i3n770i3n770i3n7_2f8f8df2.jpeg",
+      "type": "image/jpeg",
+      "sizes": "512x512",
+      "purpose": "any"
     }
   ],
   "start_url": "/",

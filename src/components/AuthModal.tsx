@@ -188,8 +188,12 @@ export const AuthModal: React.FC = () => {
         {/* Header Banner */}
         <div className="bg-gradient-to-r from-amber-700 via-amber-600 to-yellow-600 px-6 py-6 text-white relative">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-white/15 backdrop-blur-md flex items-center justify-center border border-white/20 shadow-inner">
-              <span className="text-2xl">🐝</span>
+            <div className="w-12 h-12 rounded-xl bg-[#f3e6c8] overflow-hidden flex items-center justify-center border border-white/30 shadow-md shrink-0">
+              <img
+                src="/assets/aistudio/APP_Image_i3n770i3n770i3n7_2f8f8df2.jpeg"
+                alt="App Meliponário do Chef"
+                className="w-full h-full object-cover"
+              />
             </div>
             <div>
               <h2 className="text-xl font-bold font-serif leading-tight">

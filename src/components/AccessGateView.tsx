@@ -187,15 +187,13 @@ export const AccessGateView: React.FC = () => {
       <header className="border-b border-stone-800 bg-stone-950/90 backdrop-blur-md px-3 sm:px-6 lg:px-8 py-3 sm:py-4 relative z-10 w-full">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-amber-400 via-amber-500 to-emerald-500 p-0.5 shadow-md shrink-0">
-              <div className="w-full h-full bg-emerald-950 rounded-[10px] sm:rounded-[14px] flex items-center justify-center overflow-hidden relative">
-                <svg className="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M12 2.5L20 7.1V16.9L12 21.5L4 16.9V7.1L12 2.5Z" stroke="#F59E0B" strokeWidth="1.8" strokeLinejoin="round" fill="#183d2e" fillOpacity="0.6" />
-                  <path d="M12 6.5C9.8 9 8.5 11.2 8.5 13.5C8.5 15.4 10.1 17 12 17C13.9 17 15.5 15.4 15.5 13.5C15.5 11.2 14.2 9 12 6.5Z" fill="#10B981" fillOpacity="0.85" />
-                  <path d="M7.5 11.5C9 10 11 9.5 12.5 9.5C14 9.5 16 10 17.5 11.5" stroke="#FBBF24" strokeWidth="1.6" strokeLinecap="round" />
-                  <path d="M9 13.8H15" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round" />
-                  <circle cx="12" cy="14" r="1.3" fill="#FEF08A" />
-                </svg>
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-amber-400 via-amber-500 to-emerald-500 p-0.5 shadow-md shrink-0">
+              <div className="w-full h-full bg-[#f3e6c8] rounded-[10px] sm:rounded-[14px] flex items-center justify-center overflow-hidden">
+                <img
+                  src="/assets/aistudio/APP_Image_i3n770i3n770i3n7_2f8f8df2.jpeg"
+                  alt="App Meliponário do Chef"
+                  className="w-full h-full object-cover"
+                />
               </div>
             </div>
             <div className="min-w-0">
