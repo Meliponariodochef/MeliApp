@@ -841,7 +841,7 @@ export const FloraCatalogView: React.FC<FloraCatalogViewProps> = ({
                             }
                           }}
                           className="text-xs font-black text-white bg-emerald-700 hover:bg-emerald-800 px-3.5 py-1.5 rounded-xl flex items-center space-x-1.5 shadow-2xs transition-all cursor-pointer hover:shadow-xs"
-                          title={`Comprar muda de ${flora.plantName} no Marketplace`}
+                          title={`Comprar muda de ${flora.plantName} na Loja`}
                         >
                           <Store className="w-3.5 h-3.5 text-emerald-200" />
                           <span>Comprar Muda</span>
@@ -990,7 +990,7 @@ export const FloraCatalogView: React.FC<FloraCatalogViewProps> = ({
                   className="bg-emerald-800 hover:bg-emerald-700 text-emerald-100 font-bold px-4 py-2.5 rounded-xl text-xs sm:text-sm flex items-center justify-center space-x-2 border border-emerald-600 transition-all cursor-pointer whitespace-nowrap"
                 >
                   <ShoppingBag className="w-4 h-4 text-amber-300" />
-                  <span>Marketplace MeliApp</span>
+                  <span>Loja MeliApp</span>
                 </button>
               )}
             </div>
@@ -1173,7 +1173,7 @@ export const FloraCatalogView: React.FC<FloraCatalogViewProps> = ({
                               }
                             }}
                             className="bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold py-2 px-3 rounded-xl text-xs flex items-center justify-center space-x-1.5 shadow-2xs transition-all text-center cursor-pointer"
-                            title={`Comprar muda de ${plant.plantName} no Marketplace`}
+                            title={`Comprar muda de ${plant.plantName} na Loja`}
                           >
                             <Store className="w-3.5 h-3.5 text-emerald-200" />
                             <span>Comprar Muda</span>

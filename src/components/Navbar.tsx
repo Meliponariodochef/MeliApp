@@ -41,8 +41,8 @@ interface NavbarProps {
 }
 
 const MeliAppLogo = () => (
-  <div className="flex items-center space-x-2 sm:space-x-3 group min-w-0">
-    <div className="relative w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-amber-400 via-amber-500 to-emerald-500 p-0.5 shadow-md transition-transform duration-300 group-hover:scale-105 shrink-0">
+  <div className="flex items-center space-x-1.5 sm:space-x-3 group min-w-0">
+    <div className="relative w-8 h-8 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-amber-400 via-amber-500 to-emerald-500 p-0.5 shadow-md transition-transform duration-300 group-hover:scale-105 shrink-0">
       <div className="w-full h-full bg-[#f3e6c8] rounded-[10px] sm:rounded-[14px] flex items-center justify-center overflow-hidden">
         <img
           src="/assets/aistudio/APP_Image_i3n770i3n770i3n7_2f8f8df2.jpeg"
@@ -54,8 +54,8 @@ const MeliAppLogo = () => (
 
     <div className="min-w-0">
       <div className="flex items-center space-x-1 sm:space-x-2">
-        <span className="font-extrabold text-base sm:text-2xl tracking-tight text-white font-serif drop-shadow-xs truncate">MeliApp</span>
-        <span className="bg-emerald-800/80 text-amber-300 text-[9px] sm:text-[10px] uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full font-bold border border-amber-400/30 flex items-center shrink-0">
+        <span className="font-extrabold text-sm sm:text-2xl tracking-tight text-white font-serif drop-shadow-xs truncate">MeliApp</span>
+        <span className="hidden sm:flex bg-emerald-800/80 text-amber-300 text-[9px] sm:text-[10px] uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full font-bold border border-amber-400/30 items-center shrink-0">
           <TreePine className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-400 inline mr-0.5" />
           <span>ASF</span>
         </span>
@@ -163,21 +163,21 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header className="bg-emerald-950 text-emerald-50 shadow-md sticky top-0 z-40 border-b border-emerald-800/80 select-none">
       {/* Top Header Bar */}
-      <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-13 sm:h-16 py-1 gap-1.5 sm:gap-3">
+      <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 overflow-x-clip">
+        <div className="flex items-center justify-between h-14 sm:h-16 py-1 gap-1 sm:gap-3 min-w-0">
           
           {/* Logo & Branding */}
-          <div className="cursor-pointer shrink-0 min-w-0" onClick={() => handleSelectTab('dashboard')}>
+          <div className="cursor-pointer min-w-0 flex-1 sm:flex-initial" onClick={() => handleSelectTab('dashboard')}>
             <MeliAppLogo />
           </div>
 
           {/* Action Buttons Right */}
-          <div className="flex items-center space-x-1 sm:space-x-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             
             {/* Marketplace Button (next to MeliBot IA) */}
             <button
               onClick={() => handleSelectTab('marketplace')}
-              title="Marketplace Oficial • Comércio de colônias, matrizes e caixas"
+              title="Loja Oficial • Comércio de colônias, matrizes e caixas"
               className={`flex items-center space-x-1 sm:space-x-1.5 px-1.5 sm:px-3 py-1.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-bold shadow-xs transition-all transform hover:scale-[1.02] border cursor-pointer ${
                 activeTab === 'marketplace'
                   ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-emerald-950 border-amber-300 shadow-sm'
@@ -185,8 +185,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <ShoppingBag className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${activeTab === 'marketplace' ? 'text-emerald-950' : 'text-amber-400'}`} />
-              <span className="hidden sm:inline">Marketplace</span>
-              <span className="sm:hidden text-[10px] font-black">Loja</span>
+              <span className="text-[10px] sm:text-sm font-bold">Loja</span>
             </button>
 
             {/* AI Advisor Button */}
@@ -204,7 +203,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               onClick={onOpenQrScanner}
               title="Escanear ou Imprimir Tag QR"
-              className="p-1.5 sm:p-2 bg-emerald-900/90 hover:bg-emerald-800 text-amber-200 rounded-lg sm:rounded-xl transition-colors border border-emerald-700/60 flex items-center space-x-1 cursor-pointer"
+              aria-label="Tag QR"
+              className="flex p-1.5 sm:p-2 bg-emerald-900/90 hover:bg-emerald-800 text-amber-200 rounded-lg sm:rounded-xl transition-colors border border-emerald-700/60 items-center space-x-1 cursor-pointer shrink-0"
             >
               <QrCode className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span className="text-xs hidden md:inline font-semibold">Tag QR</span>
@@ -214,17 +214,17 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               onClick={onOpenExport}
               title="Relatórios e Backup"
-              className="p-1.5 sm:p-2 bg-emerald-900/90 hover:bg-emerald-800 text-amber-200 rounded-lg sm:rounded-xl transition-colors border border-emerald-700/60 flex items-center cursor-pointer hidden sm:flex"
+              className="hidden sm:flex p-1.5 sm:p-2 bg-emerald-900/90 hover:bg-emerald-800 text-amber-200 rounded-lg sm:rounded-xl transition-colors border border-emerald-700/60 items-center cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
             </button>
 
-            {/* Dark Mode Theme Toggle */}
+            {/* Dark Mode Theme Toggle (tablet/desktop top bar; also in mobile menu) */}
             <button
               onClick={toggleTheme}
               title={isDark ? "Mudar para Modo Claro (Diurno)" : "Mudar para Modo Escuro / Manejo Noturno"}
               aria-label={isDark ? "Mudar para Modo Claro" : "Mudar para Modo Escuro"}
-              className="p-1.5 sm:p-2 bg-emerald-900/90 hover:bg-emerald-800 text-amber-300 hover:text-amber-200 rounded-lg sm:rounded-xl transition-all border border-emerald-700/60 flex items-center cursor-pointer group"
+              className="hidden sm:flex p-1.5 sm:p-2 bg-emerald-900/90 hover:bg-emerald-800 text-amber-300 hover:text-amber-200 rounded-lg sm:rounded-xl transition-all border border-emerald-700/60 items-center cursor-pointer group"
             >
               {isDark ? (
                 <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300 group-hover:rotate-45 transition-transform duration-300 shrink-0" />
@@ -368,10 +368,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Mobile Drawer / Overlay Hamburger Menu (Full-featured Navigation Panel) */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 top-[52px] sm:top-[64px] z-50 bg-stone-950/80 backdrop-blur-md md:hidden animate-fadeIn overflow-y-auto">
+        <div className="fixed inset-0 top-14 sm:top-16 z-50 bg-stone-950/80 backdrop-blur-md md:hidden animate-fadeIn overflow-y-auto">
           <div className="bg-stone-900 border-b border-stone-800 p-4 sm:p-5 shadow-2xl max-w-lg mx-auto rounded-b-3xl">
             
-            {/* Header in drawer with quick search/state */}
+            {/* Header in drawer with quick theme toggle & close */}
             <div className="flex items-center justify-between pb-3 mb-3 border-b border-stone-800">
               <div className="flex items-center space-x-2">
                 <SlidersHorizontal className="w-4 h-4 text-amber-400" />
@@ -379,13 +379,23 @@ export const Navbar: React.FC<NavbarProps> = ({
                   Módulos do Sistema
                 </span>
               </div>
-              <button
-                onClick={() => setMobileMenuOpen(false)}
-                className="text-stone-400 hover:text-white p-1 rounded-lg bg-stone-800 border border-stone-700 cursor-pointer"
-                aria-label="Fechar menu"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center space-x-2">
+                <button
+                  onClick={toggleTheme}
+                  className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-amber-300 border border-stone-700 text-[11px] font-bold cursor-pointer"
+                  aria-label={isDark ? "Mudar para Modo Claro" : "Mudar para Modo Escuro"}
+                >
+                  {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                  <span>{isDark ? 'Claro' : 'Escuro'}</span>
+                </button>
+                <button
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="text-stone-400 hover:text-white p-1 rounded-lg bg-stone-800 border border-stone-700 cursor-pointer"
+                  aria-label="Fechar menu"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             {/* Categorized Navigation Modules */}
@@ -462,7 +472,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 }`}
               >
                 <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                <span>Marketplace</span>
+                <span>Loja</span>
               </button>
 
               <button

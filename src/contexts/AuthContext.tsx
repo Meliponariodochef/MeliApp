@@ -11,7 +11,7 @@ import {
 } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
 import { UserProfile, CloudSyncStatus, AuthUser, Meliponary, Hive } from '../types';
-import { syncUserProfile, updateUserProfile as updateFirestoreUserProfile, isUserAdminEmail, seedGlobalMarketplace } from '../services/firestoreService';
+import { syncUserProfile, updateUserProfile as updateFirestoreUserProfile, isUserAdminEmail } from '../services/firestoreService';
 
 interface StoredAccount {
   uid: string;
@@ -149,8 +149,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   // Sync with Firebase Auth state + Local Session fallback
   useEffect(() => {
-    seedGlobalMarketplace();
-
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
         const userEmail = firebaseUser.email || 'usuario@auth.meliapp.org';

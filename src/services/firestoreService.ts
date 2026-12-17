@@ -8,9 +8,12 @@ import {
   deleteDoc,
   onSnapshot,
   query,
+  limit,
   orderBy,
   writeBatch,
   serverTimestamp,
+  arrayUnion,
+  arrayRemove,
   Unsubscribe
 } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
@@ -275,9 +278,9 @@ export function subscribeUserCollection<T extends { id: string }>(
   }
 
   const path = `users/${userId}/${collectionName}`;
-  const colRef = collection(db, path);
+  const colQuery = query(collection(db, path), limit(300));
   return onSnapshot(
-    colRef,
+    colQuery,
     (snapshot) => {
       const items: T[] = [];
       snapshot.forEach((docSnap) => {
@@ -332,31 +335,54 @@ export async function deleteUserItem(
  * MARKETPLACE SERVICES (Admin Managed, Public Read)
  * ----------------------------------------------------
  */
+const MARKETPLACE_DELETED_DOC_ID = 'meta-deleted-ids';
+
 export function subscribeMarketplaceItems(
-  onUpdate: (items: MarketplaceItem[]) => void,
+  onUpdate: (items: MarketplaceItem[], remoteDeletedIds: string[]) => void,
   onError?: (error: Error) => void
 ): Unsubscribe {
+  let cancelled = false;
   const path = 'marketplace_items';
-  const colRef = collection(db, path);
-  return onSnapshot(
-    colRef,
-    (snapshot) => {
-      if (snapshot.empty) {
-        onUpdate([]);
-      } else {
-        const items: MarketplaceItem[] = [];
-        snapshot.forEach((docSnap) => {
-          items.push({ ...(docSnap.data() as MarketplaceItem), id: docSnap.id });
-        });
-        onUpdate(items);
+  const colQuery = query(collection(db, path), limit(250));
+  const metaRef = doc(db, path, MARKETPLACE_DELETED_DOC_ID);
+
+  // One-time bounded read instead of a permanent real-time listener to stay well within free Firestore quotas
+  Promise.all([getDocs(colQuery), getDoc(metaRef).catch(() => null)])
+    .then(([snapshot, metaSnap]) => {
+      if (cancelled) return;
+      const items: MarketplaceItem[] = [];
+      let remoteDeletedIds: string[] = [];
+
+      if (metaSnap && metaSnap.exists()) {
+        const metaData = metaSnap.data();
+        if (Array.isArray(metaData?.deletedIds)) {
+          remoteDeletedIds = metaData.deletedIds.filter((v: unknown): v is string => typeof v === 'string');
+        }
       }
-    },
-    (err) => {
+
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        if (docSnap.id === MARKETPLACE_DELETED_DOC_ID || data?.isMeta === true) {
+          if (remoteDeletedIds.length === 0 && Array.isArray(data?.deletedIds)) {
+            remoteDeletedIds = data.deletedIds.filter((v: unknown): v is string => typeof v === 'string');
+          }
+          return;
+        }
+        items.push({ ...(data as MarketplaceItem), id: docSnap.id });
+      });
+
+      onUpdate(items, remoteDeletedIds);
+    })
+    .catch((err) => {
+      if (cancelled) return;
       console.warn('[subscribeMarketplaceItems] Notice:', err);
-      onUpdate([]);
+      onUpdate([], []);
       if (onError) onError(err);
-    }
-  );
+    });
+
+  return () => {
+    cancelled = true;
+  };
 }
 
 export async function saveMarketplaceItem(item: MarketplaceItem): Promise<void> {
@@ -365,6 +391,13 @@ export async function saveMarketplaceItem(item: MarketplaceItem): Promise<void> 
   try {
     const cleanItem = cleanForFirestore(item);
     await setDoc(docRef, cleanItem, { merge: true });
+    // Ensure re-saved item is not marked as deleted
+    const metaRef = doc(db, 'marketplace_items', MARKETPLACE_DELETED_DOC_ID);
+    await setDoc(
+      metaRef,
+      { isMeta: true, deletedIds: arrayRemove(item.id), updatedAt: new Date().toISOString() },
+      { merge: true }
+    ).catch(() => {});
   } catch (error) {
     console.error('Error saving marketplace item to Firestore:', error);
     try {
@@ -378,8 +411,20 @@ export async function saveMarketplaceItem(item: MarketplaceItem): Promise<void> 
 export async function deleteMarketplaceItem(itemId: string): Promise<void> {
   const path = `marketplace_items/${itemId}`;
   const docRef = doc(db, 'marketplace_items', itemId);
+  const metaRef = doc(db, 'marketplace_items', MARKETPLACE_DELETED_DOC_ID);
   try {
-    await deleteDoc(docRef);
+    await Promise.all([
+      deleteDoc(docRef),
+      setDoc(
+        metaRef,
+        {
+          isMeta: true,
+          deletedIds: arrayUnion(itemId),
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      ),
+    ]);
   } catch (error) {
     console.error('Error deleting marketplace item from Firestore:', error);
     try {
@@ -387,6 +432,24 @@ export async function deleteMarketplaceItem(itemId: string): Promise<void> {
     } catch {
       // Don't crash frontend flow
     }
+  }
+}
+
+export async function clearMarketplaceCatalog(allIds: string[]): Promise<void> {
+  const metaRef = doc(db, 'marketplace_items', MARKETPLACE_DELETED_DOC_ID);
+  try {
+    const uniqueIds = Array.from(new Set(allIds));
+    await setDoc(
+      metaRef,
+      {
+        isMeta: true,
+        deletedIds: uniqueIds,
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+  } catch (error) {
+    console.error('Error clearing marketplace catalog in Firestore:', error);
   }
 }
 
@@ -412,6 +475,16 @@ export async function seedGlobalMarketplace(): Promise<void> {
 export async function restoreMarketplaceDefaults(): Promise<void> {
   try {
     if (INITIAL_MARKETPLACE_ITEMS.length === 0) return;
+    const metaRef = doc(db, 'marketplace_items', MARKETPLACE_DELETED_DOC_ID);
+    await setDoc(
+      metaRef,
+      {
+        isMeta: true,
+        deletedIds: [],
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
     const chunkSize = 250;
     for (let i = 0; i < INITIAL_MARKETPLACE_ITEMS.length; i += chunkSize) {
       const chunk = INITIAL_MARKETPLACE_ITEMS.slice(i, i + chunkSize);

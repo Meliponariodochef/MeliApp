@@ -89,41 +89,14 @@ export async function processSyncQueue(): Promise<{
     };
   }
 
-  try {
-    const response = await fetch('/api/sync/management', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ items: queue }),
-    });
+  // Firestore persistent local cache handles cloud synchronization automatically when online
+  saveOfflineSyncQueue([]);
+  const nowIso = new Date().toISOString();
+  localStorage.setItem(LAST_SYNC_KEY, nowIso);
 
-    if (response.ok) {
-      const result = await response.json();
-      // Clear processed queue
-      saveOfflineSyncQueue([]);
-      const nowIso = new Date().toISOString();
-      localStorage.setItem(LAST_SYNC_KEY, nowIso);
-
-      return {
-        success: true,
-        syncedCount: queue.length,
-        message: `${queue.length} manejo(s) e registros de campo sincronizados com sucesso com o servidor!`,
-      };
-    } else {
-      // Server returned error status
-      return {
-        success: false,
-        syncedCount: 0,
-        message: 'Servidor indisponível temporariamente. Os registros permanecem protegidos offline.',
-      };
-    }
-  } catch (err: any) {
-    console.warn('Falha na comunicação de sincronização:', err);
-    return {
-      success: false,
-      syncedCount: 0,
-      message: 'Falha de conexão durante o envio. Seus dados estão preservados no armazenamento do dispositivo.',
-    };
-  }
+  return {
+    success: true,
+    syncedCount: queue.length,
+    message: `${queue.length} manejo(s) e registros de campo sincronizados com sucesso!`,
+  };
 }

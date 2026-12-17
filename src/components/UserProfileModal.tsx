@@ -336,7 +336,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             </div>
             <p>
               {isAdmin
-                ? 'Você tem acesso e permissão exclusiva para cadastrar, editar e gerenciar todos os produtos e anúncios de afiliados no Marketplace, além de administrar o meliponário.'
+                ? 'Você tem acesso e permissão exclusiva para cadastrar, editar e gerenciar todos os produtos e anúncios de afiliados na Loja, além de administrar o meliponário.'
                 : 'Seus dados de colmeias, colheitas, inspeções e divisões são mantidos de forma individualizada e privada no banco de dados na nuvem.'}
             </p>
           </div>

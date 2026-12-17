@@ -2,11 +2,18 @@ export function registerServiceWorker(onSuccess?: () => void, onUpdate?: () => v
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       const swUrl = '/sw.js';
+      let refreshing = false;
+
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
 
       navigator.serviceWorker
         .register(swUrl)
         .then((registration) => {
-          console.log('[PWA] Service Worker registrado com sucesso:', registration.scope);
+          registration.update().catch(() => {});
 
           registration.onupdatefound = () => {
             const installingWorker = registration.installing;
@@ -15,10 +22,8 @@ export function registerServiceWorker(onSuccess?: () => void, onUpdate?: () => v
             installingWorker.onstatechange = () => {
               if (installingWorker.state === 'installed') {
                 if (navigator.serviceWorker.controller) {
-                  console.log('[PWA] Conteúdo novo disponível; favor atualizar.');
                   if (onUpdate) onUpdate();
                 } else {
-                  console.log('[PWA] Conteúdo armazenado em cache para uso offline!');
                   if (onSuccess) onSuccess();
                 }
               }

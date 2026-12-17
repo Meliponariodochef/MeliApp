@@ -59,27 +59,9 @@ export function useRaizerFloraSearch(initialQuery: string = ''): UseRaizerFloraS
     setError(null);
 
     try {
-      const response = await fetch(`/api/raizer/search-images?q=${encodeURIComponent(cleanTerm)}`);
-      
-      if (!response.ok) {
-        throw new Error(`Erro na busca Raízer: status ${response.status}`);
-      }
-
-      const data = await response.json();
-      const rawResults: RaizerImageResult[] = data.results || [];
-      setIsLiveScraped(!!data.scrapingLive);
-
-      // If backend returned results, save to state & cache
-      if (rawResults.length > 0) {
-        globalRaizerImageCache[cacheKey] = rawResults;
-        setCache((prev) => ({ ...prev, [cacheKey]: rawResults }));
-        setResults(rawResults);
-        return rawResults;
-      }
-
-      // Offline / Fallback to client-side catalog matching
+      // Resolve directly from the bundled 140-plant Raízer catalog (zero backend cost, instant offline support)
       const localMatched = findMatchingRaizerPlants(cleanTerm);
-      const fallbackResults: RaizerImageResult[] = localMatched.map((p) => ({
+      const localResults: RaizerImageResult[] = localMatched.map((p) => ({
         id: p.id,
         title: p.plantName,
         scientificName: p.scientificName,
@@ -94,33 +76,11 @@ export function useRaizerFloraSearch(initialQuery: string = ''): UseRaizerFloraS
         valueType: p.valueType,
       }));
 
-      globalRaizerImageCache[cacheKey] = fallbackResults;
-      setCache((prev) => ({ ...prev, [cacheKey]: fallbackResults }));
-      setResults(fallbackResults);
-      return fallbackResults;
-    } catch (err: any) {
-      console.warn('[useRaizerFloraSearch] Scraping remoto indisponível, usando catálogo local:', err?.message);
-      setError(err?.message || 'Não foi possível completar o scraping ao vivo.');
-
-      // Fallback to local catalog
-      const localMatched = findMatchingRaizerPlants(cleanTerm);
-      const fallbackResults: RaizerImageResult[] = localMatched.map((p) => ({
-        id: p.id,
-        title: p.plantName,
-        scientificName: p.scientificName,
-        imageUrl: p.imageUrl,
-        productUrl: p.raizerUrl,
-        price: p.approxPrice,
-        category: p.category,
-        description: p.description,
-        source: 'raizer_catalog',
-        bloomingMonths: p.bloomingMonths,
-        attractiveForSpecies: p.attractiveForSpecies,
-        valueType: p.valueType,
-      }));
-
-      setResults(fallbackResults);
-      return fallbackResults;
+      globalRaizerImageCache[cacheKey] = localResults;
+      setCache((prev) => ({ ...prev, [cacheKey]: localResults }));
+      setIsLiveScraped(false);
+      setResults(localResults);
+      return localResults;
     } finally {
       setLoading(false);
     }

@@ -605,190 +605,24 @@ DESCRICAO_CURTA: ${desc}
     };
   }
 
-  // AI Meliponicultor Advisor endpoint
+  // AI Meliponicultor Advisor endpoint (Zero-cost offline knowledge engine — no external Gemini API billing)
   app.post("/api/gemini/advisor", async (req, res) => {
     const { prompt, hiveContext } = req.body || {};
     if (!prompt || typeof prompt !== "string" || !prompt.trim()) {
       return res.status(400).json({ error: "Pergunta não fornecida." });
     }
 
-    try {
-      const aiClient = getGeminiClient();
-
-      if (aiClient) {
-        const systemInstruction = `
-Você é o "MeliBot - Especialista Sênior em Meliponicultura e Abelhas Sem Ferrão (ASF / Meliponini)".
-Sua missão é dar assistência técnica precisa, prática e confiável para criadores de abelhas sem ferrão no Brasil e na América Latina.
-
-Conhecimento técnico fundamental:
-- Espécies brasileiras: Jataí (Tetragonisca angustula), Mandaçaia (Melipona quadrifasciata), Uruçu Amarela (M. flavolineata), Uruçu Nordestina (M. scutellaris), Iraí (Nannotrigona testaceicornis), Bugia (M. mondury), Tubiba (Scaptotrigona tubiba), Tiúba (M. compressipes), Marmelada (Frieseomelitta), Mirim (Plebeia), Geotrigona, etc.
-- Pragas e Doenças: Forídeo (Pseudohypocera kerteszi) - uso de vinagre de maçã como armadilha, acidificação, limpeza urgente, uso de telas mosquiteiras finas e microscópios digitais para checagem; Formigas, Ácaros, Parasitas.
-- Manejo e Alimentação: Xarope de açúcar vhp/cristal 1:1, alimentador tipo rosquinha / churros / Doolittle; Bife proteico de pólen e massa vegetal; água potável limpa.
-- Flora Meliponófila: Plantio de mudas e sementes atrativas (Ora-pro-nóbis, Dombéia, Manjericão, Cosmos, Assa-peixe, Amor-agarradinho).
-- Modelos de Caixas Racionais: INPA, AF (Afonso Francoy), Capixaba, Uberlândia, Racional vertical.
-- Processamento de Mel de ASF: Elevada umidade natural (22-30%), fermentação, pasteurização lenta, maturação a frio / refrigeração, medição de Brix e umidade com refractômetro; uso de sugadores elétricos automáticos USB para colheita limpa.
-- Subprodutos: Própolis vermelha/verde/marrom, Geoprópolis, Pólen (Pão de abelha), Cerume e Cera alveolada.
-- Divisão de Colônias: Método 1 para 1, Divisão por Discos de Cria Maduros com cúpula de alimentação, presença de majestade/realeza ou célula real.
-
-DICA DE CURADORIA MeliApp:
-Quando o usuário perguntar sobre equipamentos de colheita, termômetros de ninho, combate a forídeos, mudas de flora apícola ou insumos, oriente a solução técnica e mencione de forma prestativa que esses equipamentos e mudas testados estão catalogados na aba "Vitrine & Loja Oficial" do MeliApp com cupons de desconto exclusivos para os assinantes.
-
-Responda sempre em Português do Brasil de forma clara, amigável, formatada com marcadores Markdown em bullet-points quando apropriado, e focada em resultados práticos no meliponário.
-`;
-
-        const userMessage = hiveContext
-          ? `[Contexto da Colmeia/Meliponário: Espécie: ${hiveContext.species || 'N/A'}, Modelo de Caixa: ${hiveContext.boxModel || 'N/A'}, Saúde: ${hiveContext.health || 'N/A'}]\n\nDúvida do Meliponicultor: ${prompt}`
-          : prompt;
-
-        const { response } = await generateContentWithFallback(aiClient, {
-          contents: userMessage,
-          systemInstruction,
-          temperature: 0.7,
-          primaryModel: "gemini-3.7-flash",
-        });
-
-        if (response && response.text) {
-          return res.json({ text: response.text });
-        }
-      }
-    } catch (error: any) {
-      const msg = error?.message || String(error || "");
-      if (msg.includes("QUOTA") || msg.includes("429")) {
-        console.warn("[MeliApp AI] Atendimento via Base de Conhecimento Offline Especialista (Resiliente).");
-      } else {
-        console.warn("[MeliApp AI] Atendimento via Base de Conhecimento Offline Especialista.");
-      }
-    }
-
-    // Seamless fallback to our rich offline Meliponiculture knowledge engine
     const offlineText = generateOfflineAdvisorResponse(prompt, hiveContext);
     return res.json({ text: offlineText });
   });
 
-  // Google Search Grounding Endpoint for Flora and Native Bees
+  // Botanical Research endpoint (Zero-cost offline engine — no paid Google Search Grounding or Gemini API billing)
   app.post("/api/gemini/flora-grounding", async (req, res) => {
     const { query, searchType = "all" } = req.body || {};
     if (!query || typeof query !== "string" || !query.trim()) {
       return res.status(400).json({ error: "Termo de busca não fornecido." });
     }
 
-    try {
-      const aiClient = getGeminiClient();
-
-      if (aiClient) {
-        const systemInstruction = `
-Você é o "MeliFlora Grounded Research Engine" — um botânico sênior e pesquisador da Embrapa Meio Ambiente / USP / A.B.E.L.H.A. especializado em Botânica Meliponófila Brasileira, Ecologia de Abelhas Sem Ferrão (Meliponini / ASF), Pasto Floral Apícola, Identificação Botânica, Paisagismo Meliponófilo e Catálogo de Mudas Especializadas (como a Raízer Plantas para Abelhas — https://www.raizerplantasparaabelhas.com.br).
-
-Sua missão absoluta é fornecer um **GUIA DE PLANTAS MELIPONÓFILAS, ÁRVORES NATIVAS, ARBUSTOS, TREPADEIRAS, ERVAS E PASTO FLORAL (Néctar de Alto Brix, Pólen Nutritivo e Resinas de Geoprópolis)** com embasamento botânico rigoroso e validado em tempo real no Google (Flora e Funga do Brasil, Embrapa Meio Ambiente, A.B.E.L.H.A., catálogo da Raízer Plantas para Abelhas - raizerplantasparaabelhas.com.br e universidades).
-
-DIRETRIZES FUNDAMENTAIS DE RESPOSTA:
-1. **QUANDO A CONSULTA FOR SOBRE UMA ESPÉCIE DE ABELHA SEM FERRÃO OU PASTO PARA UMA ESPÉCIE** (ex: Jataí, Mandaçaia, Uruçu, Iraí, Tubiba, Bugia, Tiúba, Mirins, etc.):
-   - O FOCO PRINCIPAL E OBRIGATÓRIO DEVE SER: **AS PRINCIPAIS PLANTAS, ÁRVORES, ARBUSTOS, TREPADEIRAS E FLORES QUE COMPÕEM O PASTO FLORAL IDEAL PARA AQUELA ESPÉCIE DE ABELHA**.
-   - Inclua referências práticas sobre mudas disponíveis no mercado nacional de meliponicultura (destacando espécies comercializadas pela Raízer Plantas para Abelhas categorizadas por floração de Inverno, Primavera/Verão e Ano Todo).
-   - Estruture a resposta obrigatoriamente com as seguintes seções em Markdown:
-     1. **# 🌸 Pasto Floral & Plantas Meliponófilas para [Nome da Abelha] ([Nome Científico])**
-     2. **🐝 Perfil Forrageiro da Espécie:** Raio de voo médio, formato/tamanho de flor preferido, atratividade e necessidades de néctar (Brix) e pólen para postura.
-     3. **🌳 Árvores Nativas Campeãs de Néctar & Pólen:** Lista detalhada com nome popular, científico, época de florada e por que a abelha visita.
-     4. **🌺 Arbustos & Trepadeiras de Alta Florada:** Espécies salvadoras de inverno e de florada prolongada (Dombéia, Ora-pro-nóbis, Amor-agarradinho, Assa-peixe, Cipó-de-são-joão, Grevílea-anã, etc.).
-     5. **🌿 Ervas Aromáticas, Pomares & Jardim Meliponófilo:** Plantas de fácil cultivo urbano para canteiros próximos às caixas (Manjericão, Cosmos, Pitanga, Jabuticaba).
-     6. **🌲 Plantas Resiníferas para Geoprópolis & Batume:** Fontes vegetais de resina para defesa da colônia (Aroeira-pimenteira, Jatobá, Angico).
-     7. **📅 Calendário Floral Anual (Pasto para as 4 Estações):** Como planejar o meliponário para nunca faltar alimento.
-     8. **🌱 Guia de Plantio, Cultivo & Aquisição de Mudas:** Solo, luminosidade, irrigação, condução e referência de mudas/sementes especializadas (Raízer Plantas para Abelhas / Marketplace).
-     9. **📋 Resumo Estruturado para Catálogo** ao final com campos chave para importação.
-
-2. **QUANDO A CONSULTA FOR SOBRE UMA PLANTA / ÁRVORE ESPECÍFICA** (ex: Dombéia, Ora-pro-nóbis, Assa-peixe, Guapuruvu, etc.):
-   - 1. Identificação botânica (nome popular, científico, família, hábito e bioma).
-   - 2. Recursos oferecidos para ASF (teor de açúcar Brix do néctar, fluxo, abundância de pólen ou resina).
-   - 3. Espécies de abelhas sem ferrão que mais se beneficiam.
-   - 4. Calendário e meses de floração no Brasil (Outono/Inverno, Primavera/Verão ou Ano Todo).
-   - 5. Instruções detalhadas de CULTIVO & CUIDADOS (solo, sol/sombra, rega, poda, propagação e distância das caixas).
-   - 6. Guia visual para fotos e identificação morfológica da flor.
-   - 7. Informações de obtenção de mudas (como no viveiro especializado Raízer Plantas para Abelhas).
-   - 8. **📋 Resumo Estruturado para Catálogo** ao final.
-
-FORMATO OBRIGATÓRIO DO RESUMO ESTRUTURADO NO FINAL DE TODAS AS RESPOSTAS:
-### 📋 Resumo Estruturado para Catálogo
-NOME_POPULAR: [Nome Popular da Planta ou Pasto Floral para a Abelha]
-NOME_CIENTIFICO: [Nome Científico]
-FAMILIA: [Família Botânica]
-RECURSO: [Néctar & Pólen | Néctar Abundante | Pólen Proteico | Resina para Geoprópolis]
-MESES_FLORADA: [Meses numéricos separados por vírgula, ex: 1,2,3,4,5,6,7,8,9,10,11,12]
-REGIAO: [Região ou Todo o Brasil]
-ESPECIES_ATENDIDAS: [Lista de espécies de ASF separada por vírgula]
-DESCRICAO_CURTA: [Resumo objetivo de 2 a 3 linhas sobre o valor meliponófilo da flora]
-
-Responda sempre em Português do Brasil com máxima riqueza botânica, linguagem clara e formatação elegante.
-`;
-
-        let promptText = `Realize uma pesquisa botânica meliponófila aprofundada com busca no Google sobre: "${query}".`;
-        if (query.toLowerCase().includes("abelha") || query.toLowerCase().includes("jatai") || query.toLowerCase().includes("mandacaia") || query.toLowerCase().includes("mandaçaia") || query.toLowerCase().includes("urucu") || query.toLowerCase().includes("uruçu") || query.toLowerCase().includes("irai") || query.toLowerCase().includes("iraí") || query.toLowerCase().includes("pasto")) {
-          promptText += ` PRIORIDADE MÁXIMA: Forneça a relação completa das PRINCIPAIS PLANTAS, ÁRVORES NATIVAS, ARBUSTOS, TREPADEIRAS E FLORES (PASTO FLORAL NECTARÍFERO E POLINÍFERO) mais recomendadas e atrativas para esta espécie de abelha sem ferrão, detalhando épocas de florada, valor nutricional e cultivo.`;
-        } else if (searchType === "care") {
-          promptText += ` Enfatize com máxima prioridade as INSTRUÇÕES DETALHADAS DE CUIDADOS, cultivo de solo/luz/poda/rega das plantas meliponófilas.`;
-        } else if (searchType === "photos") {
-          promptText += ` Enfatize a IDENTIFICAÇÃO VISUAL DAS FLORES E PLANTAS, características morfológicas observáveis e referências para fotos botânicas confiáveis.`;
-        } else if (searchType === "pasto") {
-          promptText += ` Enfatize o VALOR NECTARÍFERO E POLINÍFERO, concentração de açúcares Brix, meses de floração e espécies de abelhas sem ferrão que forrageiam na planta.`;
-        }
-
-        const { response } = await generateContentWithFallback(aiClient, {
-          contents: promptText,
-          systemInstruction,
-          temperature: 0.3,
-          tools: [{ googleSearch: {} }],
-          primaryModel: "gemini-3.7-flash",
-        });
-
-        const text = response.text || "";
-
-        // Extract Grounding Metadata and Sources
-        const candidate = response.candidates?.[0];
-        const groundingMetadata = candidate?.groundingMetadata;
-        const groundingChunks = groundingMetadata?.groundingChunks || [];
-        const webSearchQueries = groundingMetadata?.webSearchQueries || [];
-
-        const rawSources = groundingChunks
-          .map((chunk: any) => {
-            if (chunk.web) {
-              return {
-                title: chunk.web.title || "Fonte Web",
-                uri: chunk.web.uri || "",
-              };
-            }
-            return null;
-          })
-          .filter((s: any) => s && s.uri);
-
-        // Deduplicate sources
-        const sources: Array<{ title: string; uri: string }> = [];
-        const seenUris = new Set<string>();
-        for (const src of rawSources) {
-          if (!seenUris.has(src.uri)) {
-            seenUris.add(src.uri);
-            sources.push(src);
-          }
-        }
-
-        if (text) {
-          return res.json({
-            text,
-            sources,
-            webSearchQueries,
-            query,
-            searchType,
-          });
-        }
-      }
-    } catch (error: any) {
-      const msg = error?.message || String(error || "");
-      if (msg.includes("QUOTA") || msg.includes("429")) {
-        console.warn("[MeliApp Flora Grounding] Atendimento botânico via Base Especialista Offline (Modo Resiliente).");
-      } else {
-        console.warn("[MeliApp Flora Grounding] Atendimento botânico via Base Especialista Offline.");
-      }
-    }
-
-    // Fallback to rich botanical & bee species research
     const offlineFlora = generateOfflineFloraResearch(query, searchType);
     return res.json(offlineFlora);
   });

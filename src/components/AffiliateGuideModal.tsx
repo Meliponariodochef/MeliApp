@@ -82,7 +82,7 @@ const PLATFORM_GUIDES: PlatformGuide[] = [
       '2. Preencha seus dados de recebimento (chave PIX ou conta bancária) e aguarde a aprovação (geralmente em 24 a 48h).',
       '3. No aplicativo da Shopee ou no computador, navegue até qualquer produto (ex: Kit de Mudas de Ora-pro-nóbis ou Cera Alveolada).',
       '4. Clique no ícone de "Compartilhar" (🔗) e selecione "Copiar Link de Afiliado" ou gere um link curto com seu identificador (ex: s.shopee.com.br/...).',
-      '5. Cole esse link no MeliApp ao criar um anúncio no Marketplace ou salve em "Meus Links Salvos"!'
+      '5. Cole esse link no MeliApp ao criar um anúncio na Loja ou salve em "Meus Links Salvos"!'
     ],
     tipsForMeliponiculture: [
       'Sementes meliponófilas e mudas têm altíssima busca e frete grátis na Shopee.',
@@ -157,7 +157,7 @@ const PLATFORM_GUIDES: PlatformGuide[] = [
     ],
     tipsForMeliponiculture: [
       'Grave vídeos curtos mostrando a colheita de mel ou a floração das mudas para engajar os compradores.',
-      'Mencione nos seus posts que os produtos recomendados estão listados no Marketplace do MeliApp com cupons.'
+      'Mencione nos seus posts que os produtos recomendados estão listados na Loja do MeliApp com cupons.'
     ],
     popularCategories: ['Acessórios em Vídeo', 'Gadgets de Manejo', 'Kits Iniciais de Meliponicultura']
   },
@@ -974,6 +974,7 @@ export const AffiliateGuideModal: React.FC<AffiliateGuideModalProps> = ({
                         <option value="livros_cursos">📚 Livros & Cursos</option>
                         <option value="insumos_atrativos">🍯 Insumos & Atrativos</option>
                         <option value="mel_produtos">🍯 Mel & Derivados</option>
+                        <option value="presentes_acessorios">🎁 Presentes e Acessórios</option>
                         <option value="servicos">🤝 Serviços</option>
                       </select>
                     </div>
@@ -1533,7 +1534,7 @@ export const AffiliateGuideModal: React.FC<AffiliateGuideModalProps> = ({
                   </div>
 
                   <div className="bg-amber-400/15 p-3 rounded-2xl border border-amber-400/30 text-[11px] text-amber-200 leading-relaxed">
-                    💡 <strong>Dica Pro:</strong> Cadastre de 3 a 5 itens com links parametrizados no Marketplace e compartilhe os anúncios nos grupos de meliponicultura no WhatsApp e Telegram para alcançar seus primeiros R$ 500+ em comissões!
+                    💡 <strong>Dica Pro:</strong> Cadastre de 3 a 5 itens com links parametrizados na Loja e compartilhe os anúncios nos grupos de meliponicultura no WhatsApp e Telegram para alcançar seus primeiros R$ 500+ em comissões!
                   </div>
 
                 </div>

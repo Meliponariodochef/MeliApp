@@ -33,6 +33,7 @@ import { FloraItem, RaizerImageResult } from '../types';
 import { RAIZER_PLANTS_CATALOG, RaizerPlantItem, findMatchingRaizerPlants, getRaizerIconBg } from '../data/raizerFloraData';
 import { useRaizerFloraSearch } from '../hooks/useRaizerFloraSearch';
 import { handleImageError } from '../utils/imageFallback';
+import { generateLocalFloraResearch } from '../utils/localKnowledgeEngine';
 
 export type GroundingSearchMode = 'all' | 'care' | 'photos' | 'pasto';
 
@@ -166,26 +167,15 @@ export const FloraSearchGroundingModal: React.FC<FloraSearchGroundingModalProps>
     setImported(false);
 
     try {
-      // Trigger Raizer image search & scraping concurrently
+      // Trigger local Raizer catalog search concurrently (zero backend cost)
       searchRaizerImages(textToSearch);
 
-      const response = await fetch('/api/gemini/flora-grounding', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: textToSearch, searchType: typeToUse }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok || data.error) {
-        throw new Error(data.error || 'Não foi possível consultar as informações com o Google Search Grounding.');
-      }
-
+      const data = generateLocalFloraResearch(textToSearch, typeToUse);
       setResult(data);
       saveToHistory(textToSearch, typeToUse);
     } catch (err: any) {
-      console.error('Erro na pesquisa Grounding:', err);
-      setError(err.message || 'Erro ao realizar pesquisa via Google.');
+      console.error('Erro na pesquisa botânica local:', err);
+      setError(err.message || 'Erro ao realizar pesquisa no catálogo local.');
     } finally {
       setLoading(false);
     }
@@ -659,7 +649,7 @@ export const FloraSearchGroundingModal: React.FC<FloraSearchGroundingModalProps>
                       className="bg-emerald-950/80 hover:bg-emerald-950 text-emerald-200 hover:text-white px-3 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1.5 border border-emerald-600/60 cursor-pointer"
                     >
                       <Store className="w-4 h-4 text-amber-300" />
-                      <span>Ver no Marketplace</span>
+                      <span>Ver na Loja</span>
                     </button>
                   )}
                 </div>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Sparkles, X, Send, Bot, User, ShieldAlert, BookOpen, RefreshCw } from 'lucide-react';
+import { generateLocalAdvisorResponse } from '../utils/localKnowledgeEngine';
 
 interface AiAdvisorModalProps {
   isOpen: boolean;
@@ -17,7 +18,7 @@ export const AiAdvisorModal: React.FC<AiAdvisorModalProps> = ({
   const [chatHistory, setChatHistory] = useState<Array<{ sender: 'user' | 'bot'; text: string }>>([
     {
       sender: 'bot',
-      text: 'Olá, meliponicultor! Sou o **MeliBot**, seu assistente especialista em Abelhas Sem Ferrão (ASF).\n\nComo posso te ajudar hoje? Posso orientar sobre combate a forídeos, receitas de alimentação, técnicas de divisão, modelos de caixa INPA e manejo do mel com alta umidade.',
+      text: 'Olá, meliponicultor! Sou o **MeliBot**, seu assistente especialista em Abelhas Sem Ferrão (ASF).\n\nComo posso te ajudar hoje? Posso orientar sobre combate a forídeos, receitas de alimentação, técnicas de divisão, modelos de caixa INPA, manejo do mel e fichas das espécies do catálogo.',
     },
   ]);
 
@@ -43,29 +44,9 @@ export const AiAdvisorModal: React.FC<AiAdvisorModalProps> = ({
     setLoading(true);
 
     try {
-      const response = await fetch('/api/gemini/advisor', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: textToSend,
-          hiveContext: initialContext,
-        }),
-      });
-
-      const data = await response.json();
-      if (data.text) {
-        setChatHistory([...newHistory, { sender: 'bot', text: data.text }]);
-      } else if (data.error) {
-        setChatHistory([
-          ...newHistory,
-          { sender: 'bot', text: `⚠️ ${data.error}` },
-        ]);
-      }
-    } catch (err: any) {
-      setChatHistory([
-        ...newHistory,
-        { sender: 'bot', text: '⚠️ O serviço de IA está temporariamente com alta demanda. Por favor, clique abaixo para tentar novamente.' },
-      ]);
+      // Zero-cost local technical knowledge engine (no external paid API billing)
+      const replyText = generateLocalAdvisorResponse(textToSend, initialContext);
+      setChatHistory([...newHistory, { sender: 'bot', text: replyText }]);
     } finally {
       setLoading(false);
     }

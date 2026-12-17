@@ -1,34 +1,28 @@
-const CACHE_NAME = 'meliapp-pwa-v1';
+const CACHE_NAME = 'meliapp-pwa-v2';
 
 // Assets to cache for offline shell
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
-  '/manifest.json',
-  '/src/main.tsx',
-  '/src/index.css'
+  '/manifest.json'
 ];
 
-// Install Event - Precache static shell
+// Install Event - Precache static shell and activate immediately
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      console.log('[Service Worker] Precaching app shell assets');
-      return cache.addAll(PRECACHE_ASSETS).catch((err) => {
-        console.warn('[Service Worker] Cache addAll warning:', err);
-      });
+      return cache.addAll(PRECACHE_ASSETS).catch(() => {});
     }).then(() => self.skipWaiting())
   );
 });
 
-// Activate Event - Clean up old caches
+// Activate Event - Clean up old caches (including v1) and claim clients immediately
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cache) => {
           if (cache !== CACHE_NAME) {
-            console.log('[Service Worker] Removing old cache:', cache);
             return caches.delete(cache);
           }
         })
@@ -37,34 +31,30 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch Event - Offline First / Stale-while-revalidate strategy
+// Fetch Event - Network First for HTML/JS/CSS (always fresh on mobile), Cache First for media
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // Skip non-GET requests or chrome-extension URLs
-  if (event.request.method !== 'GET' || url.protocol.startsWith('chrome-extension')) {
+  // Skip non-GET requests or non-http(s) URLs
+  if (event.request.method !== 'GET' || !url.protocol.startsWith('http')) {
     return;
   }
 
   // Handle API Requests: Network first, fallback to offline response if offline
   if (url.pathname.startsWith('/api/')) {
     event.respondWith(
-      fetch(event.request)
-        .then((response) => {
-          return response;
-        })
-        .catch(() => {
-          return new Response(
-            JSON.stringify({
-              offline: true,
-              message: 'Modo Offline: Operação mantida em fila de sincronização local.',
-            }),
-            {
-              headers: { 'Content-Type': 'application/json' },
-              status: 200,
-            }
-          );
-        })
+      fetch(event.request).catch(() => {
+        return new Response(
+          JSON.stringify({
+            offline: true,
+            message: 'Modo Offline: Operação mantida em fila de sincronização local.',
+          }),
+          {
+            headers: { 'Content-Type': 'application/json' },
+            status: 200,
+          }
+        );
+      })
     );
     return;
   }
@@ -74,30 +64,51 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(event.request)
         .then((networkResponse) => {
-          // Update cache with fresh version
-          const clonedResponse = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/', clonedResponse));
+          if (networkResponse && networkResponse.status === 200) {
+            const clonedResponse = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/', clonedResponse));
+          }
           return networkResponse;
         })
-        .catch(() => {
-          return caches.match('/') || caches.match('/index.html');
-        })
+        .catch(() => caches.match('/') || caches.match('/index.html'))
     );
     return;
   }
 
-  // Handle Static Assets (JS, CSS, Images): Cache First with Network Fallback
+  // Handle Scripts, Styles, and App Code: Network First with offline cache fallback
+  const isCodeOrStyle =
+    event.request.destination === 'script' ||
+    event.request.destination === 'style' ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.css');
+
+  if (isCodeOrStyle) {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+            const responseToCache = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  // Handle Images & Fonts: Cache First with background refresh
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       if (cachedResponse) {
-        // Fetch background update for cache freshness
         fetch(event.request)
           .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
+            if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
               caches.open(CACHE_NAME).then((cache) => cache.put(event.request, networkResponse));
             }
           })
-          .catch(() => {/* Ignore background fetch failure when offline */});
+          .catch(() => {});
         return cachedResponse;
       }
 
@@ -111,7 +122,6 @@ self.addEventListener('fetch', (event) => {
           return networkResponse;
         })
         .catch(() => {
-          // Fallback image or empty response if resource unavailable
           if (event.request.destination === 'image') {
             return new Response(
               '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" fill="#0b241a"/><text x="50" y="50" fill="#f59e0b" font-size="12" text-anchor="middle" dominant-baseline="middle">Offline</text></svg>',
@@ -126,7 +136,6 @@ self.addEventListener('fetch', (event) => {
 // Background Sync Event (When online connection is restored)
 self.addEventListener('sync', (event) => {
   if (event.tag === 'sync-management-data') {
-    console.log('[Service Worker] Background Sync Triggered!');
     event.waitUntil(
       self.clients.matchAll().then((clients) => {
         clients.forEach((client) => {

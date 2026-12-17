@@ -227,8 +227,9 @@ export type MarketplaceCategory =
   | 'caixas_equipamentos' // Caixas Racionais, Ferramentas, Sugadores, Alimentadores
   | 'insumos_atrativos'   // Atrativo de Resina/Cera, Iscas PET, Cera Alveolada
   | 'enxames_matrizes'    // Matrizes de Abelhas sem Ferrão, Discos de Cria
-  | 'livros_cursos'       // Livros, Manuais, Cursos, Guias de Flora
-  | 'servicos';           // Resgate de Enxames, Consultoria, Instalação
+  | 'livros_cursos'        // Livros, Manuais, Cursos, Guias de Flora
+  | 'presentes_acessorios' // Presentes, Brindes e Acessórios
+  | 'servicos';            // Resgate de Enxames, Consultoria, Instalação
 
 export type AffiliatePlatform = 
   | 'Shopee' 

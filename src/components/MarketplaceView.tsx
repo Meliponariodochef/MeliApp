@@ -41,7 +41,8 @@ import {
   Wrench,
   LayoutGrid,
   Pencil,
-  RotateCcw
+  RotateCcw,
+  Gift
 } from 'lucide-react';
 import { MarketplaceItem, MarketplaceCategory, AffiliatePlatform, SavedAffiliateLink } from '../types';
 import { AffiliateGuideModal } from './AffiliateGuideModal';
@@ -67,6 +68,7 @@ const CATEGORY_LABELS: Record<MarketplaceCategory, { label: string; icon: React.
   mel_produtos: { label: 'Mel & Derivados', icon: Droplets, color: 'bg-amber-100 text-amber-900 border-amber-300' },
   enxames_matrizes: { label: 'Enxames & Matrizes', icon: GitFork, color: 'bg-orange-100 text-orange-900 border-orange-300' },
   livros_cursos: { label: 'Livros & Cursos', icon: BookOpen, color: 'bg-indigo-100 text-indigo-900 border-indigo-300' },
+  presentes_acessorios: { label: 'Presentes e Acessórios', icon: Gift, color: 'bg-pink-100 text-pink-900 border-pink-300' },
   servicos: { label: 'Serviços & Consultoria', icon: Store, color: 'bg-stone-100 text-stone-900 border-stone-300' },
 };
 
@@ -146,6 +148,8 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
   const [viewingItem, setViewingItem] = useState<MarketplaceItem | null>(null);
   const [copiedCouponId, setCopiedCouponId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [pendingDeleteItem, setPendingDeleteItem] = useState<MarketplaceItem | null>(null);
+  const [confirmClearAll, setConfirmClearAll] = useState<boolean>(false);
 
   // Auto-hide toast notification
   useEffect(() => {
@@ -185,6 +189,8 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (pendingDeleteItem) setPendingDeleteItem(null);
+        if (confirmClearAll) setConfirmClearAll(false);
         if (viewingItem) setViewingItem(null);
         if (isModalOpen) {
           setIsModalOpen(false);
@@ -194,7 +200,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [viewingItem, isModalOpen]);
+  }, [viewingItem, isModalOpen, pendingDeleteItem, confirmClearAll]);
 
   // Blank Form State - Completely clean for simulation
   const BLANK_FORM = {
@@ -425,6 +431,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
   const countAfiliados = items.filter((i) => !!i.isAffiliate).length;
   const countMel = items.filter((i) => i.category === 'mel_produtos').length;
   const countEnxames = items.filter((i) => i.category === 'enxames_matrizes').length;
+  const countPresentes = items.filter((i) => i.category === 'presentes_acessorios').length;
   const countServicos = items.filter((i) => i.category === 'servicos').length;
 
   const PRIMARY_FILTER_TABS: Array<{
@@ -599,11 +606,8 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
 
             {onClearItems && items.length > 0 && (
               <button
-                onClick={() => {
-                  if (window.confirm('Deseja realmente limpar todos os itens do marketplace?')) {
-                    onClearItems();
-                  }
-                }}
+                type="button"
+                onClick={() => setConfirmClearAll(true)}
                 className="bg-rose-950/80 hover:bg-rose-900 text-rose-200 border border-rose-600/70 font-bold px-3.5 py-2.5 rounded-xl text-xs flex items-center space-x-1.5 transition-all cursor-pointer"
                 title="Limpar todos os produtos"
               >
@@ -901,6 +905,22 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
 
             <button
               type="button"
+              onClick={() => setSelectedCategory('presentes_acessorios')}
+              className={`px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap flex items-center space-x-1.5 transition-all cursor-pointer ${
+                selectedCategory === 'presentes_acessorios'
+                  ? 'bg-amber-500 text-emerald-950 font-black shadow-xs'
+                  : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+              }`}
+            >
+              <Gift className="w-3.5 h-3.5" />
+              <span>Presentes e Acessórios</span>
+              <span className="bg-stone-200 text-stone-700 text-[10px] px-1.5 py-0.2 rounded-full font-mono">
+                {countPresentes}
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setSelectedCategory('servicos')}
               className={`px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap flex items-center space-x-1.5 transition-all cursor-pointer ${
                 selectedCategory === 'servicos'
@@ -928,6 +948,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                   {selectedCategory === 'afiliados' && '🏷️ Afiliados & E-commerce Parceiro'}
                   {selectedCategory === 'mel_produtos' && '🍯 Mel & Derivados'}
                   {selectedCategory === 'enxames_matrizes' && '🐝 Enxames & Matrizes'}
+                  {selectedCategory === 'presentes_acessorios' && '🎁 Presentes e Acessórios'}
                   {selectedCategory === 'servicos' && '🤝 Serviços & Consultoria'}
                 </span>
                 <span className="text-stone-500 text-[11px]">({filteredItems.length} {filteredItems.length === 1 ? 'item' : 'itens'})</span>
@@ -1018,7 +1039,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
             </h3>
             <p className="text-xs text-stone-600 max-w-md mx-auto leading-relaxed">
               {items.length === 0
-                ? 'Os produtos de teste foram removidos. O marketplace está 100% pronto para você cadastrar seus produtos reais: links de afiliados com comissão (Shopee, AliExpress, Amazon, Mercado Livre, Raizer) e produtos ou serviços de produtores locais.'
+                ? 'Os produtos de teste foram removidos. A Loja está 100% pronta para você cadastrar seus produtos reais: links de afiliados com comissão (Shopee, AliExpress, Amazon, Mercado Livre, Raizer) e produtos ou serviços de produtores locais.'
                 : 'Não encontramos resultados para a sua busca ou filtro selecionado. Tente alterar os termos pesquisados.'}
             </p>
           </div>
@@ -1082,6 +1103,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                 {isAdmin && (
                   <div className="absolute top-3 right-12 z-20 flex items-center space-x-1.5">
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         handleOpenEditModal(item);
@@ -1093,14 +1115,14 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                     </button>
                     {onDeleteItem && (
                       <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (window.confirm(`Deseja remover "${item.title}" do catálogo?`)) {
-                            onDeleteItem(item.id);
-                          }
+                          setPendingDeleteItem(item);
                         }}
                         className="w-8 h-8 rounded-full bg-rose-600 text-white flex items-center justify-center hover:bg-rose-700 shadow-md transition-all cursor-pointer"
                         title="Excluir produto da vitrine (Admin)"
+                        aria-label={`Excluir ${item.title}`}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1875,6 +1897,109 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
 
             </form>
 
+          </div>
+        </div>
+      )}
+
+      {/* Custom Confirmation Modal: Delete Single Item */}
+      {pendingDeleteItem && onDeleteItem && (
+        <div
+          className="fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
+          onClick={() => setPendingDeleteItem(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-stone-200 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start space-x-3">
+              <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <h3 className="text-base font-extrabold text-stone-900 font-serif">
+                  Excluir item da Loja?
+                </h3>
+                <p className="text-xs text-stone-600 leading-relaxed">
+                  Deseja remover <strong className="text-stone-900">"{pendingDeleteItem.title}"</strong> da vitrine? O item deixará de aparecer para você e para os usuários da Loja.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteItem(null)}
+                className="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs cursor-pointer transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const deletedTitle = pendingDeleteItem.title;
+                  const deletedId = pendingDeleteItem.id;
+                  setPendingDeleteItem(null);
+                  if (viewingItem?.id === deletedId) {
+                    setViewingItem(null);
+                  }
+                  onDeleteItem(deletedId);
+                  setToastMessage(`"${deletedTitle}" removido da Loja!`);
+                }}
+                className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs shadow-sm cursor-pointer transition-colors flex items-center space-x-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Excluir Item</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Confirmation Modal: Clear All Catalog Items */}
+      {confirmClearAll && onClearItems && (
+        <div
+          className="fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
+          onClick={() => setConfirmClearAll(false)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-stone-200 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start space-x-3">
+              <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-extrabold text-stone-900 font-serif">
+                  Limpar todos os itens da Loja?
+                </h3>
+                <p className="text-xs text-stone-600 leading-relaxed">
+                  Todos os produtos serão removidos da vitrine. Você poderá restaurar o catálogo padrão depois, se desejar.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+              <button
+                type="button"
+                onClick={() => setConfirmClearAll(false)}
+                className="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs cursor-pointer transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmClearAll(false);
+                  onClearItems();
+                  setToastMessage('Todos os itens foram removidos da Loja.');
+                }}
+                className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs shadow-sm cursor-pointer transition-colors flex items-center space-x-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Limpar Tudo</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

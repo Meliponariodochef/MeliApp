@@ -55,6 +55,7 @@ import {
   subscribeMarketplaceItems,
   saveMarketplaceItem,
   deleteMarketplaceItem,
+  clearMarketplaceCatalog,
   restoreMarketplaceDefaults
 } from './services/firestoreService';
 
@@ -317,12 +318,15 @@ function MeliponaryApp() {
       unsubReminders();
       unsubFlora();
     };
-  }, [currentUser]);
+  }, [currentUser?.uid]);
 
-  // Real-time Firestore Subscription for Global Marketplace
+  // Lazy one-time Firestore fetch for Global Marketplace (only when the user opens Marketplace)
+  const marketplaceFetchedRef = React.useRef(false);
   useEffect(() => {
+    if (activeTab !== 'marketplace' || marketplaceFetchedRef.current) return;
+    marketplaceFetchedRef.current = true;
     const unsubMarketplace = subscribeMarketplaceItems(
-      (firestoreItems) => {
+      (firestoreItems, remoteDeletedIds) => {
         let localSaved: MarketplaceItem[] = [];
         try {
           const raw = localStorage.getItem('meliapp_marketplace');
@@ -332,12 +336,19 @@ function MeliponaryApp() {
           }
         } catch {}
 
-        let deletedIds = new Set<string>();
+        let deletedIds = new Set<string>(remoteDeletedIds || []);
         try {
           const rawDeleted = localStorage.getItem('meliapp_marketplace_deleted');
           if (rawDeleted) {
             const parsedDel = JSON.parse(rawDeleted);
-            if (Array.isArray(parsedDel)) deletedIds = new Set(parsedDel);
+            if (Array.isArray(parsedDel)) {
+              parsedDel.forEach((id) => {
+                if (typeof id === 'string') deletedIds.add(id);
+              });
+            }
+          }
+          if (deletedIds.size > 0) {
+            localStorage.setItem('meliapp_marketplace_deleted', JSON.stringify(Array.from(deletedIds)));
           }
         } catch {}
 
@@ -404,7 +415,7 @@ function MeliponaryApp() {
     );
 
     return () => unsubMarketplace();
-  }, []);
+  }, [activeTab]);
 
   // Handlers for Marketplace
   const handleAddMarketplaceItem = async (newItem: Omit<MarketplaceItem, 'id' | 'createdAt'>) => {
@@ -486,9 +497,25 @@ function MeliponaryApp() {
     }
   };
 
-  const handleClearMarketplaceItems = () => {
+  const handleClearMarketplaceItems = async () => {
+    const allIds = Array.from(
+      new Set([
+        ...INITIAL_MARKETPLACE_ITEMS.map((i) => i.id),
+        ...marketplaceItems.map((i) => i.id),
+      ])
+    );
     setMarketplaceItems([]);
-    localStorage.setItem('meliapp_marketplace', JSON.stringify([]));
+    try {
+      localStorage.setItem('meliapp_marketplace', JSON.stringify([]));
+      localStorage.setItem('meliapp_marketplace_deleted', JSON.stringify(allIds));
+    } catch (e) {
+      console.warn('Error clearing marketplace in localStorage:', e);
+    }
+    try {
+      await clearMarketplaceCatalog(allIds);
+    } catch (err) {
+      console.warn('Error clearing marketplace catalog in Firestore:', err);
+    }
   };
 
   const handleRestoreDefaultCatalog = async () => {
