@@ -1,57 +1,85 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Store, 
-  Plus, 
-  Search, 
-  Filter, 
-  ShoppingBag, 
-  ShieldCheck, 
-  Star, 
-  PhoneCall, 
-  MapPin, 
-  Truck, 
-  Tag, 
-  BookOpen, 
-  Box, 
-  Droplets, 
-  GitFork, 
-  Sparkles, 
-  X, 
-  Camera, 
-  Upload, 
-  CheckCircle2, 
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Store,
+  Plus,
+  Search,
+  Filter,
+  ShoppingBag,
+  MapPin,
+  Truck,
+  BookOpen,
+  Box,
+  Droplets,
+  GitFork,
+  Sparkles,
+  X,
+  Upload,
   ExternalLink,
   Info,
   Heart,
-  MessageCircle,
   Sprout,
   Copy,
   Check,
-  Percent,
   BadgePercent,
-  Layers,
   Globe,
-  HelpCircle,
   TrendingDown,
-  Sparkle,
-  Link2,
-  Calculator,
   Key,
   Trash2,
   Wrench,
   LayoutGrid,
   Pencil,
   RotateCcw,
-  Gift
+  Gift,
+  AlertTriangle,
+  CalendarClock,
+  ShieldAlert,
+  Eye,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
-import { MarketplaceItem, MarketplaceCategory, AffiliatePlatform, SavedAffiliateLink } from '../types';
+import {
+  MarketplaceItem,
+  MarketplaceCategory,
+  AffiliatePlatform,
+  SavedAffiliateLink,
+  MarketplaceProductStatus,
+  MarketplaceShippingOrigin,
+  RaizerCommissionAgreement,
+} from '../types';
 import { AffiliateGuideModal } from './AffiliateGuideModal';
+import { MarketplaceAdminMaintenance } from './MarketplaceAdminMaintenance';
+import { RAIZER_MARKETPLACE_DUPLICATE_MERGES } from '../data/raizerMarketplaceData';
 import { handleImageError } from '../utils/imageFallback';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  ALL_MARKETPLACE_CATEGORIES,
+  ACTIVE_MARKETPLACE_CATEGORIES,
+  SUSPENDED_MARKETPLACE_CATEGORIES,
+  SAFE_STORE_FALLBACK_IMAGE,
+  evaluateMarketplaceItem,
+  formatIsoDateBr,
+  getPlatformActionLabel,
+  hasVerifiedDiscount,
+  isManualShopeeOrTemuItem,
+  isValidIsoDate,
+  isValidProductUrl,
+} from '../utils/marketplaceSanitizer';
+import {
+  PARTNER_CTA_ARIA_LABEL,
+  PARTNER_CTA_LABEL,
+  PARTNER_SUPPORT_DETAILS,
+  PARTNER_SUPPORT_HEADLINE,
+  PARTNER_WHATSAPP_URL,
+} from '../utils/partnerWhatsApp';
+import { PartnerWhatsAppIcon } from './PartnerWhatsAppIcon';
 
 interface MarketplaceViewProps {
   items: MarketplaceItem[];
-  onAddItem: (newItem: Omit<MarketplaceItem, 'id' | 'createdAt'>) => void;
+  syncStatus?: 'idle' | 'loading' | 'success' | 'error';
+  syncError?: string | null;
+  onRetrySync?: () => void;
+  onAddItem?: (newItem: Omit<MarketplaceItem, 'id' | 'createdAt'>) => void;
   onUpdateItem?: (item: MarketplaceItem) => void;
   onDeleteItem?: (id: string) => void;
   onClearItems?: () => void;
@@ -61,57 +89,182 @@ interface MarketplaceViewProps {
   targetItemId?: string | null;
 }
 
-const CATEGORY_LABELS: Record<MarketplaceCategory, { label: string; icon: React.ElementType; color: string }> = {
-  plantas_sementes: { label: 'Plantas (Mudas & Sementes)', icon: Sprout, color: 'bg-lime-100 text-lime-900 border-lime-300' },
-  caixas_equipamentos: { label: 'Caixas & Equipamentos', icon: Box, color: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
-  insumos_atrativos: { label: 'Insumos & Atrativos', icon: Sparkles, color: 'bg-yellow-100 text-yellow-900 border-yellow-300' },
-  mel_produtos: { label: 'Mel & Derivados', icon: Droplets, color: 'bg-amber-100 text-amber-900 border-amber-300' },
-  enxames_matrizes: { label: 'Enxames & Matrizes', icon: GitFork, color: 'bg-orange-100 text-orange-900 border-orange-300' },
-  livros_cursos: { label: 'Livros & Cursos', icon: BookOpen, color: 'bg-indigo-100 text-indigo-900 border-indigo-300' },
-  presentes_acessorios: { label: 'Presentes e Acessórios', icon: Gift, color: 'bg-pink-100 text-pink-900 border-pink-300' },
-  servicos: { label: 'Serviços & Consultoria', icon: Store, color: 'bg-stone-100 text-stone-900 border-stone-300' },
+const CATEGORY_META: Record<
+  MarketplaceCategory,
+  { label: string; shortDesc: string; icon: React.ElementType; color: string; suspended?: boolean }
+> = {
+  caixas_equipamentos: {
+    label: 'Caixas & Equipamentos',
+    shortDesc: 'Caixas racionais, sugadores e ferramentas de manejo',
+    icon: Box,
+    color: 'bg-emerald-100 text-emerald-950 border-emerald-300',
+  },
+  insumos_atrativos: {
+    label: 'Insumos & Atrativos',
+    shortDesc: 'Atrativos, ceras e materiais de apoio',
+    icon: Sparkles,
+    color: 'bg-yellow-100 text-yellow-950 border-yellow-300',
+  },
+  plantas_sementes: {
+    label: 'Plantas e Sementes',
+    shortDesc: 'Mudas e sementes para pasto meliponófilo',
+    icon: Sprout,
+    color: 'bg-lime-100 text-lime-950 border-lime-300',
+  },
+  presentes_acessorios: {
+    label: 'Presentes & Acessórios',
+    shortDesc: 'Chaveiros, carimbos, moldes e decoração',
+    icon: Gift,
+    color: 'bg-pink-100 text-pink-950 border-pink-300',
+  },
+  livros_cursos: {
+    label: 'Livros & Cursos',
+    shortDesc: 'Livros técnicos, manuais e guias',
+    icon: BookOpen,
+    color: 'bg-indigo-100 text-indigo-950 border-indigo-300',
+  },
+  mel_produtos: {
+    label: 'Mel & Derivados',
+    shortDesc: 'Suspensa até definição sanitária e rotulagem',
+    icon: Droplets,
+    color: 'bg-amber-100 text-amber-950 border-amber-300',
+    suspended: true,
+  },
+  enxames_matrizes: {
+    label: 'Enxames & Matrizes',
+    shortDesc: 'Suspensa até definição sanitária e legal',
+    icon: GitFork,
+    color: 'bg-orange-100 text-orange-950 border-orange-300',
+    suspended: true,
+  },
+  servicos: {
+    label: 'Serviços & Resgates',
+    shortDesc: 'Suspensa até definição legal e de cadastro',
+    icon: Store,
+    color: 'bg-stone-100 text-stone-900 border-stone-300',
+    suspended: true,
+  },
 };
 
-const PLATFORM_COLORS: Record<AffiliatePlatform, { bg: string; text: string; border: string; label: string }> = {
-  Shopee: { bg: 'bg-orange-500 hover:bg-orange-600', text: 'text-white', border: 'border-orange-600', label: 'Shopee' },
-  AliExpress: { bg: 'bg-red-600 hover:bg-red-700', text: 'text-white', border: 'border-red-700', label: 'AliExpress' },
-  Temu: { bg: 'bg-amber-600 hover:bg-amber-700', text: 'text-white', border: 'border-amber-700', label: 'Temu' },
-  'TikTok Shop': { bg: 'bg-stone-900 hover:bg-stone-800', text: 'text-cyan-300', border: 'border-cyan-400', label: 'TikTok Shop' },
-  Amazon: { bg: 'bg-slate-800 hover:bg-slate-700', text: 'text-amber-400', border: 'border-amber-500', label: 'Amazon' },
-  'Mercado Livre': { bg: 'bg-yellow-400 hover:bg-yellow-500', text: 'text-stone-900', border: 'border-yellow-500', label: 'Mercado Livre' },
-  Raizer: { bg: 'bg-emerald-700 hover:bg-emerald-800', text: 'text-amber-300', border: 'border-emerald-600', label: 'Raizer (Plantas p/ Abelhas)' },
-  Outro: { bg: 'bg-emerald-800 hover:bg-emerald-900', text: 'text-white', border: 'border-emerald-900', label: 'Loja Parceira' },
+const PLATFORM_STYLES: Record<AffiliatePlatform, { btn: string; badge: string; label: string }> = {
+  Shopee: {
+    btn: 'bg-orange-600 hover:bg-orange-700 text-white',
+    badge: 'bg-orange-100 text-orange-950 border-orange-300',
+    label: 'Shopee',
+  },
+  AliExpress: {
+    btn: 'bg-red-700 hover:bg-red-800 text-white',
+    badge: 'bg-red-100 text-red-950 border-red-300',
+    label: 'AliExpress',
+  },
+  Temu: {
+    btn: 'bg-amber-700 hover:bg-amber-800 text-white',
+    badge: 'bg-amber-100 text-amber-950 border-amber-300',
+    label: 'Temu',
+  },
+  'TikTok Shop': {
+    btn: 'bg-stone-900 hover:bg-stone-800 text-white',
+    badge: 'bg-stone-200 text-stone-900 border-stone-400',
+    label: 'TikTok Shop',
+  },
+  Amazon: {
+    btn: 'bg-slate-800 hover:bg-slate-900 text-white',
+    badge: 'bg-slate-100 text-slate-900 border-slate-300',
+    label: 'Amazon',
+  },
+  'Mercado Livre': {
+    btn: 'bg-amber-400 hover:bg-amber-500 text-stone-950',
+    badge: 'bg-yellow-100 text-yellow-950 border-yellow-400',
+    label: 'Mercado Livre',
+  },
+  Raizer: {
+    btn: 'bg-emerald-800 hover:bg-emerald-900 text-white',
+    badge: 'bg-emerald-100 text-emerald-950 border-emerald-300',
+    label: 'Raízer',
+  },
+  Outro: {
+    btn: 'bg-emerald-800 hover:bg-emerald-900 text-white',
+    badge: 'bg-stone-100 text-stone-900 border-stone-300',
+    label: 'Loja Parceira',
+  },
 };
 
-const PRESET_MARKETPLACE_IMAGES = [
-  { label: 'Mudas de Ora-pro-nóbis', url: 'https://images.unsplash.com/photo-1530836369250-ef72a3f5cda8?auto=format&fit=crop&w=800&q=80' },
-  { label: 'Sementes Meliponófilas', url: 'https://images.unsplash.com/photo-1464226184884-fa280b87c399?auto=format&fit=crop&w=800&q=80' },
-  { label: 'Dombéia em Flor', url: 'https://images.unsplash.com/photo-1508615039623-a25605d2b022?auto=format&fit=crop&w=800&q=80' },
-  { label: 'Sugador Elétrico USB', url: 'https://images.unsplash.com/photo-1587049352851-8d4e89133924?auto=format&fit=crop&w=800&q=80' },
-  { label: 'Caixa INPA', url: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?auto=format&fit=crop&w=800&q=80' },
-  { label: 'Atrativo PET', url: 'https://images.unsplash.com/photo-1473081556163-2a17de81fc97?auto=format&fit=crop&w=800&q=80' },
-  { label: 'Mel de Jataí', url: 'https://images.unsplash.com/photo-1590779033100-9f60a05a013d?auto=format&fit=crop&w=800&q=80' },
-  { label: 'Termômetro LCD Ninho', url: 'https://images.unsplash.com/photo-1584286595398-a59f21d313f5?auto=format&fit=crop&w=800&q=80' },
+// Sem imagens de favo hexagonal de Apis mellifera
+const PRESET_STORE_IMAGES = [
+  { label: 'Mudas & Cultivo', url: 'https://images.unsplash.com/photo-1530836369250-ef72a3f5cda8?auto=format&fit=crop&w=800&q=80' },
+  { label: 'Sementes & Solo', url: 'https://images.unsplash.com/photo-1464226184884-fa280b87c399?auto=format&fit=crop&w=800&q=80' },
+  { label: 'Flores Meliponófilas', url: 'https://images.unsplash.com/photo-1508615039623-a25605d2b022?auto=format&fit=crop&w=800&q=80' },
+  { label: 'Marcenaria / Madeira', url: 'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=800&q=80' },
+  { label: 'Ferramentas / Equipamento', url: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80' },
+  { label: 'Frascos & Insumos', url: 'https://images.unsplash.com/photo-1473081556163-2a17de81fc97?auto=format&fit=crop&w=800&q=80' },
+  { label: 'Livros & Guias', url: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=800&q=80' },
 ];
 
-/** Highlight matching search text in real-time */
+const PUBLIC_PARTNER_LINK_NOTICE = 'Link de parceiro/afiliado.';
+
+const AFFILIATE_DISCLOSURE_TEXT = PUBLIC_PARTNER_LINK_NOTICE;
+
+const PARTNER_LINK_DISCLOSURE_TEXT = PUBLIC_PARTNER_LINK_NOTICE;
+
+const RAIZER_COMMISSION_STORAGE_KEY = 'meliapp_admin_raizer_commission';
+
+const DEFAULT_RAIZER_AGREEMENT: RaizerCommissionAgreement = {
+  commissionPercent: '',
+  conditions: '',
+  noExtraCostConfirmed: false,
+};
+
+function getRaizerDirectDisclosureText(): string {
+  return PUBLIC_PARTNER_LINK_NOTICE;
+}
+
+function isRaizerDirectItem(item: MarketplaceItem): boolean {
+  return Boolean(
+    !item.isAffiliate &&
+      (item.isDirectSellerCommission || item.affiliatePlatform === 'Raizer')
+  );
+}
+
+function getEcologicalRiskBadgeLabel(
+  flag?: MarketplaceItem['ecologicalRiskFlag']
+): { label: string; style: string } | null {
+  if (flag === 'exotica_invasora') {
+    return {
+      label: 'Atenção ecológica: espécie exótica com potencial invasor',
+      style:
+        'bg-amber-50 dark:bg-amber-950/60 text-amber-950 dark:text-amber-100 border-amber-300 dark:border-amber-700',
+    };
+  }
+  if (flag === 'toxica_verificar') {
+    return {
+      label: 'Atenção ecológica: verificar risco tóxico antes do plantio',
+      style:
+        'bg-orange-50 dark:bg-orange-950/60 text-orange-950 dark:text-orange-100 border-orange-300 dark:border-orange-700',
+    };
+  }
+  if (flag === 'exotica_nao_invasora') {
+    return {
+      label: 'Nota ecológica: espécie exótica (não nativa)',
+      style:
+        'bg-stone-100 dark:bg-stone-800/80 text-stone-800 dark:text-stone-200 border-stone-300 dark:border-stone-600',
+    };
+  }
+  return null;
+}
+
 const HighlightText: React.FC<{ text: string; highlight: string }> = ({ text, highlight }) => {
   const trimmed = highlight.trim();
-  if (!trimmed) {
-    return <>{text}</>;
-  }
-
+  if (!trimmed) return <>{text}</>;
   const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const regex = new RegExp(`(${escaped})`, 'gi');
   const parts = text.split(regex);
-
   return (
     <>
       {parts.map((part, index) =>
-        regex.test(part) ? (
+        part.toLowerCase() === trimmed.toLowerCase() ? (
           <mark
             key={index}
-            className="bg-amber-300 text-emerald-950 font-black px-1 py-0.5 rounded-md shadow-2xs"
+            className="bg-amber-200 text-stone-950 font-bold px-0.5 rounded-xs"
           >
             {part}
           </mark>
@@ -123,8 +276,67 @@ const HighlightText: React.FC<{ text: string; highlight: string }> = ({ text, hi
   );
 };
 
+interface ProductFormState {
+  title: string;
+  category: MarketplaceCategory;
+  status: MarketplaceProductStatus;
+  priceBrl: string;
+  priceCheckedAt: string;
+  originalPriceBrl: string;
+  originalPriceCheckedAt: string;
+  unit: string;
+  sellerName: string;
+  sellerCityState: string;
+  shippingOrigin: MarketplaceShippingOrigin | '';
+  estimatedDelivery: string;
+  description: string;
+  imageUrl: string;
+  condition: NonNullable<MarketplaceItem['condition']>;
+  linkType: 'direct_commission' | 'affiliate' | 'partner';
+  affiliatePlatform: AffiliatePlatform;
+  affiliateUrl: string;
+  discountCoupon: string;
+  isApisAdapted: boolean;
+  apisAdaptationNote: string;
+  curationEvidence: string;
+  adminCommissionNote: string;
+  affiliateLinkManuallyFixed: boolean;
+}
+
+const getTodayIso = () => new Date().toISOString().split('T')[0];
+
+const BLANK_FORM: ProductFormState = {
+  title: '',
+  category: 'caixas_equipamentos',
+  status: 'rascunho',
+  priceBrl: '',
+  priceCheckedAt: '',
+  originalPriceBrl: '',
+  originalPriceCheckedAt: '',
+  unit: '',
+  sellerName: '',
+  sellerCityState: '',
+  shippingOrigin: 'nacional',
+  estimatedDelivery: '',
+  description: '',
+  imageUrl: '',
+  condition: 'Novo',
+  linkType: 'affiliate',
+  affiliatePlatform: 'Shopee',
+  affiliateUrl: '',
+  discountCoupon: '',
+  isApisAdapted: false,
+  apisAdaptationNote: '',
+  curationEvidence: '',
+  adminCommissionNote: '',
+  affiliateLinkManuallyFixed: false,
+};
+
 export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
   items,
+  syncStatus = 'idle',
+  syncError = null,
+  onRetrySync,
   onAddItem,
   onUpdateItem,
   onDeleteItem,
@@ -136,12 +348,13 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
 }) => {
   const { isAdmin, currentUser } = useAuth();
 
-  // Modal States
+  // Admin pode alternar entre Vitrine Pública e Manutenção & Revisão
+  const [adminViewMode, setAdminViewMode] = useState<'storefront' | 'maintenance'>('storefront');
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory || 'all');
   const [plantSubFilter, setPlantSubFilter] = useState<'all' | 'sementes' | 'arvores' | 'arbustos' | 'trepadeiras' | 'frutiferas' | 'ervas'>('all');
-  const [filterSource, setFilterSource] = useState<'all' | 'local' | 'affiliate'>('all');
   const [searchQuery, setSearchQuery] = useState<string>(initialSearchQuery || '');
   const [favorites, setFavorites] = useState<string[]>([]);
+  const [expandedCardIds, setExpandedCardIds] = useState<Record<string, boolean>>({});
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingItem, setEditingItem] = useState<MarketplaceItem | null>(null);
   const [isAffiliateGuideOpen, setIsAffiliateGuideOpen] = useState<boolean>(false);
@@ -150,21 +363,53 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [pendingDeleteItem, setPendingDeleteItem] = useState<MarketplaceItem | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState<boolean>(false);
-
-  // Auto-hide toast notification
-  useEffect(() => {
-    if (toastMessage) {
-      const timer = setTimeout(() => {
-        setToastMessage(null);
-      }, 4000);
-      return () => clearTimeout(timer);
+  const [formData, setFormData] = useState<ProductFormState>(BLANK_FORM);
+  const [raizerAgreement, setRaizerAgreement] = useState<RaizerCommissionAgreement>(() => {
+    try {
+      const saved = localStorage.getItem(RAIZER_COMMISSION_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          commissionPercent: typeof parsed.commissionPercent === 'string' ? parsed.commissionPercent : '',
+          conditions: typeof parsed.conditions === 'string' ? parsed.conditions : '',
+          noExtraCostConfirmed: Boolean(parsed.noExtraCostConfirmed),
+          updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : undefined,
+        };
+      }
+    } catch {
+      // fallback default
     }
+    return DEFAULT_RAIZER_AGREEMENT;
+  });
+
+  const handleSaveRaizerAgreement = (next: RaizerCommissionAgreement) => {
+    if (!isAdmin) return;
+    const stamped: RaizerCommissionAgreement = {
+      ...next,
+      updatedAt: getTodayIso(),
+    };
+    setRaizerAgreement(stamped);
+    try {
+      localStorage.setItem(RAIZER_COMMISSION_STORAGE_KEY, JSON.stringify(stamped));
+    } catch {
+      // ignore storage quota errors
+    }
+    setToastMessage('Registro interno de comissão direta da Raízer salvo (visível somente para admin).');
+  };
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = setTimeout(() => setToastMessage(null), 4000);
+    return () => clearTimeout(timer);
   }, [toastMessage]);
 
-  // Sync with prop changes when navigating from Flora Catalog
   useEffect(() => {
     if (initialCategory) {
-      setSelectedCategory(initialCategory);
+      // Mapeia alias antigos para a categoria única oficial
+      if (initialCategory === 'plantas') setSelectedCategory('plantas_sementes');
+      else if (initialCategory === 'utensilios') setSelectedCategory('caixas_equipamentos');
+      else if (initialCategory === 'livros') setSelectedCategory('livros_cursos');
+      else setSelectedCategory(initialCategory);
     }
   }, [initialCategory]);
 
@@ -174,18 +419,32 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
     }
   }, [initialSearchQuery]);
 
-  useEffect(() => {
-    if (targetItemId) {
-      const match = items.find(
-        (i) => i.id === targetItemId || i.id === `mkt-raizer-${targetItemId}` || (i.id.startsWith('mkt-raizer-') && targetItemId.includes(i.id.replace('mkt-raizer-', '')))
-      );
-      if (match) {
-        setViewingItem(match);
-      }
-    }
-  }, [targetItemId, items]);
+  // Avalia e higieniza TODOS os itens de forma determinística
+  const evaluatedAll = useMemo(() => items.map((item) => evaluateMarketplaceItem(item)), [items]);
 
-  // Global keydown handler for ESC key to close any modal
+  // Apenas itens que cumprem a regra de verdade dos dados (ativos + URL válida + preço + data + categoria não suspensa)
+  const publicEvaluated = useMemo(
+    () => evaluatedAll.filter((ev) => ev.isPubliclyVisible),
+    [evaluatedAll]
+  );
+
+  const pendingCount = evaluatedAll.length - publicEvaluated.length;
+
+  useEffect(() => {
+    if (!targetItemId) return;
+    const pool = isAdmin ? evaluatedAll : publicEvaluated;
+    const match = pool.find(
+      (ev) =>
+        ev.item.id === targetItemId ||
+        ev.item.id === `mkt-raizer-${targetItemId}` ||
+        (ev.item.id.startsWith('mkt-raizer-') &&
+          targetItemId.includes(ev.item.id.replace('mkt-raizer-', '')))
+    );
+    if (match) {
+      setViewingItem(match.item);
+    }
+  }, [targetItemId, evaluatedAll, publicEvaluated, isAdmin]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -202,62 +461,145 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [viewingItem, isModalOpen, pendingDeleteItem, confirmClearAll]);
 
-  // Blank Form State - Completely clean for simulation
-  const BLANK_FORM = {
-    title: '',
-    category: 'plantas_sementes' as MarketplaceCategory,
-    priceBrl: '',
-    originalPriceBrl: '',
-    unit: '',
-    sellerName: '',
-    sellerCityState: '',
-    sellerPhoneWhatsapp: '',
-    sellerEmail: '',
-    description: '',
-    imageUrl: '',
-    condition: 'Novo' as MarketplaceItem['condition'],
-    deliveryOptions: [] as MarketplaceItem['deliveryOptions'],
-    affiliatePlatform: 'Shopee' as AffiliatePlatform,
-    affiliateUrl: '',
-    discountCoupon: '',
-  };
+  // Contadores calculados EXCLUSIVAMENTE a partir dos produtos ativos públicos (cada item tem 1 única categoria principal)
+  const categoryCounts = useMemo(() => {
+    const counts: Record<MarketplaceCategory, number> = {
+      caixas_equipamentos: 0,
+      insumos_atrativos: 0,
+      plantas_sementes: 0,
+      presentes_acessorios: 0,
+      livros_cursos: 0,
+      mel_produtos: 0,
+      enxames_matrizes: 0,
+      servicos: 0,
+    };
+    for (const ev of publicEvaluated) {
+      counts[ev.item.category] = (counts[ev.item.category] || 0) + 1;
+    }
+    return counts;
+  }, [publicEvaluated]);
 
-  const [isAffiliatePost, setIsAffiliatePost] = useState<boolean>(true);
-  const [formData, setFormData] = useState(BLANK_FORM);
+  // Categorias visíveis:
+  // - Usuário comum: SOMENTE categorias ativas com count > 0 (nunca mostra 0 nem categorias suspensas)
+  // - Admin: vê todas as categorias (inclusive 0 e suspensas com selo) para preparar expansão
+  const visibleCategoryKeys = useMemo<MarketplaceCategory[]>(() => {
+    if (isAdmin) {
+      return ALL_MARKETPLACE_CATEGORIES;
+    }
+    return ACTIVE_MARKETPLACE_CATEGORIES.filter((cat) => categoryCounts[cat] > 0);
+  }, [isAdmin, categoryCounts]);
 
-  const handleOpenBlankAddModal = (affiliate = true) => {
+  // Se a categoria selecionada ficou oculta para usuário comum, volta para 'all'
+  useEffect(() => {
+    if (
+      !isAdmin &&
+      selectedCategory !== 'all' &&
+      !visibleCategoryKeys.includes(selectedCategory as MarketplaceCategory)
+    ) {
+      setSelectedCategory('all');
+    }
+  }, [isAdmin, selectedCategory, visibleCategoryKeys]);
+
+  // Lista filtrada na Vitrine Pública (sempre baseada em publicEvaluated para consistência de contadores)
+  const filteredPublicItems = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    return publicEvaluated
+      .map((ev) => ev.item)
+      .filter((item) => {
+        if (selectedCategory !== 'all' && item.category !== selectedCategory) {
+          return false;
+        }
+        if (q) {
+          const hay = `${item.title} ${item.scientificName || ''} ${item.description} ${item.floralResourceCatalogText || ''} ${item.habit || ''} ${item.sellerName} ${item.sellerCityState || ''} ${item.affiliatePlatform || ''} ${item.discountCoupon || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        if (selectedCategory === 'plantas_sementes' && plantSubFilter !== 'all') {
+          const lowerT = item.title.toLowerCase();
+          const lowerD = item.description.toLowerCase();
+          if (plantSubFilter === 'sementes') {
+            return lowerT.includes('semente') || lowerD.includes('semente') || item.condition === 'Sementes Selecionadas';
+          }
+          if (plantSubFilter === 'arvores') {
+            return lowerD.includes('árvore') || lowerD.includes('arvoreta') || lowerT.includes('árvore') || lowerT.includes('eucalipto');
+          }
+          if (plantSubFilter === 'arbustos') {
+            return lowerD.includes('arbusto') || lowerT.includes('vassoura') || lowerT.includes('guamirim');
+          }
+          if (plantSubFilter === 'trepadeiras') {
+            return lowerD.includes('trepadeira') || lowerT.includes('trepadeira') || lowerT.includes('amor-agarradinho') || lowerT.includes('cipó') || lowerT.includes('guaco');
+          }
+          if (plantSubFilter === 'frutiferas') {
+            return lowerD.includes('frutífera') || lowerT.includes('cereja') || lowerT.includes('pitanga') || lowerT.includes('grumixama') || lowerT.includes('camboim') || lowerT.includes('calabura') || lowerT.includes('amora') || lowerT.includes('goiaba');
+          }
+          if (plantSubFilter === 'ervas') {
+            return lowerD.includes('erva') || lowerD.includes('horta') || lowerT.includes('cebolinha') || lowerT.includes('manjericão') || lowerT.includes('alecrim') || lowerT.includes('hortelã');
+          }
+        }
+        return true;
+      });
+  }, [publicEvaluated, selectedCategory, searchQuery, plantSubFilter]);
+
+  const handleOpenBlankAddModal = () => {
+    if (!isAdmin || !onAddItem) return;
     setEditingItem(null);
-    setIsAffiliatePost(affiliate);
     setFormData({ ...BLANK_FORM });
     setIsModalOpen(true);
   };
 
   const handleOpenEditModal = (item: MarketplaceItem) => {
+    if (!isAdmin || !onUpdateItem) return;
     setEditingItem(item);
-    setIsAffiliatePost(Boolean(item.isAffiliate));
     setFormData({
       title: item.title || '',
       category: item.category,
-      priceBrl: item.priceBrl ? item.priceBrl.toString() : '',
-      originalPriceBrl: item.originalPriceBrl ? item.originalPriceBrl.toString() : '',
+      status: item.status || 'rascunho',
+      priceBrl: typeof item.priceBrl === 'number' && item.priceBrl > 0 ? item.priceBrl.toString() : '',
+      priceCheckedAt: item.priceCheckedAt || '',
+      originalPriceBrl:
+        typeof item.originalPriceBrl === 'number' && item.originalPriceBrl > 0
+          ? item.originalPriceBrl.toString()
+          : '',
+      originalPriceCheckedAt: item.originalPriceCheckedAt || '',
       unit: item.unit || '',
       sellerName: item.sellerName || '',
       sellerCityState: item.sellerCityState || '',
-      sellerPhoneWhatsapp: item.sellerPhoneWhatsapp || '',
-      sellerEmail: item.sellerEmail || '',
+      shippingOrigin: item.shippingOrigin || '',
+      estimatedDelivery: item.estimatedDelivery || '',
       description: item.description || '',
       imageUrl: item.imageUrl || '',
       condition: item.condition || 'Novo',
-      deliveryOptions: item.deliveryOptions || [],
+      linkType: item.isAffiliate
+        ? 'affiliate'
+        : isRaizerDirectItem(item)
+        ? 'direct_commission'
+        : 'partner',
       affiliatePlatform: item.affiliatePlatform || 'Shopee',
       affiliateUrl: item.affiliateUrl || '',
       discountCoupon: item.discountCoupon || '',
+      isApisAdapted: Boolean(item.isApisAdapted),
+      apisAdaptationNote: item.apisAdaptationNote || '',
+      curationEvidence: item.curationEvidence || '',
+      adminCommissionNote: item.adminCommissionNote || '',
+      affiliateLinkManuallyFixed: Boolean(item.affiliateLinkManuallyFixed),
     });
     setIsModalOpen(true);
   };
 
-  const handleClearForm = () => {
-    setFormData({ ...BLANK_FORM });
+  const handleQuickStatusChange = (item: MarketplaceItem, nextStatus: MarketplaceProductStatus) => {
+    if (!isAdmin || !onUpdateItem) return;
+    onUpdateItem({ ...item, status: nextStatus });
+    setToastMessage(`Status de "${item.title}" atualizado para ${nextStatus}.`);
+  };
+
+  const handleToggleAffiliateLinkFixed = (item: MarketplaceItem) => {
+    if (!isAdmin || !onUpdateItem) return;
+    const nextFixed = !item.affiliateLinkManuallyFixed;
+    onUpdateItem({ ...item, affiliateLinkManuallyFixed: nextFixed });
+    setToastMessage(
+      nextFixed
+        ? `Link de "${item.title}" marcado como corrigido manualmente.`
+        : `Link de "${item.title}" marcado novamente para correção manual.`
+    );
   };
 
   const handleSelectTemplateToPublish = (templateData: {
@@ -274,44 +616,46 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
     condition: MarketplaceItem['condition'];
     deliveryOptions: MarketplaceItem['deliveryOptions'];
   }) => {
-    setIsAffiliatePost(true);
+    if (!isAdmin) return;
+    const isIntl = templateData.affiliatePlatform === 'Temu' || templateData.affiliatePlatform === 'AliExpress';
+    setEditingItem(null);
     setFormData({
+      ...BLANK_FORM,
       title: templateData.title,
       category: templateData.category,
-      priceBrl: templateData.priceBrl,
-      originalPriceBrl: templateData.originalPriceBrl || '',
+      status: 'rascunho', // Sempre inicia como rascunho até admin preencher preço/data/link reais
+      priceBrl: '',
+      priceCheckedAt: '',
       unit: templateData.unit,
-      sellerName: `${templateData.affiliatePlatform} Oficial / MeliApp Curadoria`,
-      sellerCityState: 'Envio Nacional / Internacional',
-      sellerPhoneWhatsapp: '',
-      sellerEmail: '',
+      sellerName: '',
+      sellerCityState: '',
+      shippingOrigin: isIntl ? 'internacional' : 'nacional',
       description: templateData.description,
       imageUrl: templateData.imageUrl,
-      condition: templateData.condition,
-      deliveryOptions: templateData.deliveryOptions,
+      condition: templateData.condition || 'Novo',
+      linkType: templateData.affiliatePlatform === 'Raizer' ? 'direct_commission' : 'affiliate',
       affiliatePlatform: templateData.affiliatePlatform,
-      affiliateUrl: templateData.affiliateUrl,
-      discountCoupon: templateData.discountCoupon || '',
+      affiliateUrl: '',
+      discountCoupon: '',
     });
     setIsModalOpen(true);
   };
 
   const handleSelectSavedLinkToPublish = (savedLink: SavedAffiliateLink) => {
-    setIsAffiliatePost(true);
+    if (!isAdmin) return;
+    const isIntl = savedLink.platform === 'Temu' || savedLink.platform === 'AliExpress';
+    setEditingItem(null);
     setFormData({
+      ...BLANK_FORM,
       title: savedLink.title,
       category: savedLink.category || 'caixas_equipamentos',
-      priceBrl: '49.90',
-      originalPriceBrl: '',
-      unit: 'por unidade',
-      sellerName: `${savedLink.platform} Oficial / MeliApp Curadoria`,
-      sellerCityState: 'Envio Nacional / Internacional',
-      sellerPhoneWhatsapp: '',
-      sellerEmail: '',
-      description: savedLink.notes || `Oferta com comissão e entrega rastreada pela ${savedLink.platform}.`,
-      imageUrl: 'https://images.unsplash.com/photo-1587049352851-8d4e89133924?auto=format&fit=crop&w=800&q=80',
-      condition: 'Novo',
-      deliveryOptions: ['Correios', 'Frete Grátis'],
+      status: 'rascunho',
+      priceBrl: '',
+      priceCheckedAt: '',
+      unit: 'unidade',
+      sellerName: '',
+      shippingOrigin: isIntl ? 'internacional' : 'nacional',
+      description: savedLink.notes || '',
       affiliatePlatform: savedLink.platform,
       affiliateUrl: savedLink.trackingUrl,
       discountCoupon: savedLink.coupon || '',
@@ -319,10 +663,119 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
     setIsModalOpen(true);
   };
 
-  const toggleFavorite = (id: string) => {
-    setFavorites((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setFormData((prev) => ({ ...prev, imageUrl: reader.result as string }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin) return;
+
+    if (!formData.title.trim()) {
+      setToastMessage('Informe o título do produto.');
+      return;
+    }
+
+    const parsedPrice = formData.priceBrl ? parseFloat(formData.priceBrl.replace(',', '.')) : undefined;
+    const validPrice = typeof parsedPrice === 'number' && !Number.isNaN(parsedPrice) && parsedPrice > 0 ? parsedPrice : undefined;
+    const parsedOriginal = formData.originalPriceBrl ? parseFloat(formData.originalPriceBrl.replace(',', '.')) : undefined;
+    const validOriginal =
+      typeof parsedOriginal === 'number' && !Number.isNaN(parsedOriginal) && parsedOriginal > 0
+        ? parsedOriginal
+        : undefined;
+
+    if (formData.status === 'ativo' && SUSPENDED_MARKETPLACE_CATEGORIES.includes(formData.category)) {
+      setToastMessage('Esta categoria está suspensa nesta etapa. Salve como Rascunho ou Oculto.');
+      return;
+    }
+
+    // Sem bloqueios de validação para edição manual pelo admin (permite corrigir link, preço, data, vendedor, plataforma, categoria e status livremente)
+    const isManualShopeeTemuEdit = Boolean(
+      (editingItem && isManualShopeeOrTemuItem(editingItem)) ||
+        formData.affiliatePlatform === 'Shopee' ||
+        formData.affiliatePlatform === 'Temu'
     );
+
+    if (!isManualShopeeTemuEdit && formData.status === 'ativo') {
+      if (!isValidProductUrl(formData.affiliateUrl)) {
+        setToastMessage('Para publicar como Ativo, informe uma URL real e válida do produto.');
+        return;
+      }
+      if (!validPrice || !isValidIsoDate(formData.priceCheckedAt)) {
+        setToastMessage('Para publicar como Ativo, informe o preço consultado e a data da consulta.');
+        return;
+      }
+    }
+
+    const urlChangedByAdmin = Boolean(
+      editingItem &&
+        formData.affiliateUrl.trim() &&
+        formData.affiliateUrl.trim() !== (editingItem.affiliateUrl || '').trim()
+    );
+    const resolvedManualLinkFixed =
+      formData.affiliateLinkManuallyFixed || (isManualShopeeTemuEdit && urlChangedByAdmin);
+
+    const payload: Omit<MarketplaceItem, 'id' | 'createdAt'> = {
+      title: formData.title.trim(),
+      category: formData.category,
+      status: formData.status,
+      ...(validPrice ? { priceBrl: validPrice } : { priceBrl: undefined }),
+      ...(isValidIsoDate(formData.priceCheckedAt) ? { priceCheckedAt: formData.priceCheckedAt.trim() } : { priceCheckedAt: undefined }),
+      ...(validOriginal && isValidIsoDate(formData.originalPriceCheckedAt)
+        ? {
+            originalPriceBrl: validOriginal,
+            originalPriceCheckedAt: formData.originalPriceCheckedAt.trim(),
+          }
+        : { originalPriceBrl: undefined, originalPriceCheckedAt: undefined }),
+      unit: formData.unit.trim() || undefined,
+      sellerName: formData.sellerName.trim(),
+      sellerCityState: formData.sellerCityState.trim() || undefined,
+      shippingOrigin: formData.shippingOrigin || undefined,
+      estimatedDelivery: formData.estimatedDelivery.trim() || undefined,
+      description: formData.description.trim(),
+      imageUrl: formData.imageUrl.trim() || SAFE_STORE_FALLBACK_IMAGE,
+      condition: formData.condition,
+      isAffiliate: formData.linkType === 'affiliate',
+      isDirectSellerCommission: formData.linkType === 'direct_commission',
+      affiliatePlatform: formData.affiliatePlatform,
+      affiliateUrl: formData.affiliateUrl.trim() || undefined,
+      discountCoupon: formData.discountCoupon.trim() ? formData.discountCoupon.trim().toUpperCase() : undefined,
+      isApisAdapted: formData.isApisAdapted,
+      apisAdaptationNote: formData.isApisAdapted && formData.apisAdaptationNote.trim() ? formData.apisAdaptationNote.trim() : undefined,
+      curationEvidence: formData.curationEvidence.trim() || undefined,
+      adminCommissionNote: formData.adminCommissionNote.trim() || undefined,
+      affiliateLinkManuallyFixed: resolvedManualLinkFixed,
+      // Nunca inventar avaliação, contagem ou selo verificado
+      rating: editingItem?.ratingVerified ? editingItem.rating : undefined,
+      reviewCount: editingItem?.ratingVerified ? editingItem.reviewCount : undefined,
+      ratingVerified: editingItem?.ratingVerified || false,
+      verifiedSeller: undefined,
+    };
+
+    if (editingItem && onUpdateItem) {
+      onUpdateItem({
+        ...editingItem,
+        ...payload,
+      });
+      setToastMessage(`Produto "${payload.title}" atualizado (${payload.status}).`);
+    } else if (onAddItem) {
+      onAddItem(payload);
+      setToastMessage(`Produto "${payload.title}" salvo (${payload.status}).`);
+    }
+
+    setIsModalOpen(false);
+    setEditingItem(null);
+    setFormData({ ...BLANK_FORM });
+  };
+
+  const toggleFavorite = (id: string) => {
+    setFavorites((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
   };
 
   const copyToClipboard = (text: string, itemId: string) => {
@@ -331,1068 +784,934 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
     setTimeout(() => setCopiedCouponId(null), 2500);
   };
 
-  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setFormData((prev) => ({
-          ...prev,
-          imageUrl: reader.result as string,
-        }));
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const handleDeliveryOptionToggle = (option: MarketplaceItem['deliveryOptions'][number]) => {
-    setFormData((prev) => {
-      const exists = prev.deliveryOptions.includes(option);
-      return {
-        ...prev,
-        deliveryOptions: exists
-          ? prev.deliveryOptions.filter((o) => o !== option)
-          : [...prev.deliveryOptions, option],
-      };
-    });
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formData.title || !formData.priceBrl) {
-      alert('Por favor, preencha os campos obrigatórios (Título e Preço).');
-      return;
-    }
-
-    if (!isAffiliatePost && (!formData.sellerName || !formData.sellerPhoneWhatsapp)) {
-      alert('Para vendas diretas locais, preencha o Nome do Vendedor e o WhatsApp para contato.');
-      return;
-    }
-
-    if (isAffiliatePost && !formData.affiliateUrl) {
-      alert('Para produtos afiliados, informe o link de afiliado da loja parceira (Shopee, AliExpress, Temu, etc.).');
-      return;
-    }
-
-    const price = parseFloat(formData.priceBrl) || 0;
-    const originalPrice = formData.originalPriceBrl ? parseFloat(formData.originalPriceBrl) : undefined;
-
-    const payload: Omit<MarketplaceItem, 'id' | 'createdAt'> = {
-      title: formData.title.trim(),
-      category: formData.category,
-      priceBrl: price,
-      ...(originalPrice ? { originalPriceBrl: originalPrice } : {}),
-      unit: formData.unit?.trim() || 'por unidade',
-      sellerName: isAffiliatePost ? (formData.sellerName?.trim() || `${formData.affiliatePlatform} Oficial`) : (formData.sellerName?.trim() || 'Meliponicultor'),
-      sellerCityState: isAffiliatePost ? (formData.sellerCityState?.trim() || 'Envio Nacional') : (formData.sellerCityState?.trim() || 'Brasil'),
-      ...(!isAffiliatePost && formData.sellerPhoneWhatsapp ? { sellerPhoneWhatsapp: formData.sellerPhoneWhatsapp.trim() } : {}),
-      ...(formData.sellerEmail ? { sellerEmail: formData.sellerEmail.trim() } : {}),
-      verifiedSeller: true,
-      rating: editingItem?.rating || 5.0,
-      reviewCount: editingItem?.reviewCount || (isAffiliatePost ? Math.floor(Math.random() * 50 + 10) : 1),
-      description: formData.description.trim(),
-      imageUrl: formData.imageUrl?.trim() || 'https://images.unsplash.com/photo-1530836369250-ef72a3f5cda8?auto=format&fit=crop&w=800&q=80',
-      deliveryOptions: formData.deliveryOptions.length > 0 ? formData.deliveryOptions : ['Correios'],
-      condition: formData.condition,
-      featured: editingItem ? editingItem.featured : true,
-      isAffiliate: isAffiliatePost,
-      ...(isAffiliatePost && formData.affiliatePlatform ? { affiliatePlatform: formData.affiliatePlatform } : {}),
-      ...(isAffiliatePost && formData.affiliateUrl ? { affiliateUrl: formData.affiliateUrl.trim() } : {}),
-      ...(formData.discountCoupon ? { discountCoupon: formData.discountCoupon.trim().toUpperCase() } : {}),
-    };
-
-    if (editingItem && onUpdateItem) {
-      onUpdateItem({
-        ...editingItem,
-        ...payload,
-      });
-      setToastMessage(`Produto "${payload.title}" atualizado com sucesso na Vitrine!`);
-    } else {
-      onAddItem(payload);
-      setToastMessage(`Produto "${payload.title}" gravado e publicado na Vitrine!`);
-      if (searchQuery) setSearchQuery('');
-      if (payload.isAffiliate && filterSource === 'local') setFilterSource('all');
-      if (!payload.isAffiliate && filterSource === 'affiliate') setFilterSource('all');
-      setSelectedCategory('all');
-    }
-
-    setIsModalOpen(false);
-    setEditingItem(null);
-    setFormData({ ...BLANK_FORM });
-  };
-
-  // Category counts
-  const countAll = items.length;
-  const countUtensilios = items.filter(
-    (i) => i.category === 'caixas_equipamentos' || i.category === 'insumos_atrativos'
-  ).length;
-  const countPlantas = items.filter((i) => i.category === 'plantas_sementes').length;
-  const countLivros = items.filter((i) => i.category === 'livros_cursos').length;
-  const countAfiliados = items.filter((i) => !!i.isAffiliate).length;
-  const countMel = items.filter((i) => i.category === 'mel_produtos').length;
-  const countEnxames = items.filter((i) => i.category === 'enxames_matrizes').length;
-  const countPresentes = items.filter((i) => i.category === 'presentes_acessorios').length;
-  const countServicos = items.filter((i) => i.category === 'servicos').length;
-
-  const PRIMARY_FILTER_TABS: Array<{
-    id: string;
-    label: string;
-    description: string;
-    icon: React.ElementType;
-    count: number;
-  }> = [
-    {
-      id: 'all',
-      label: 'Todos',
-      description: 'Catálogo completo',
-      icon: LayoutGrid,
-      count: countAll,
-    },
-    {
-      id: 'plantas',
-      label: 'Plantas & Sementes',
-      description: 'Mudas e sementes Viveiro Raízer',
-      icon: Sprout,
-      count: countPlantas,
-    },
-    {
-      id: 'utensilios',
-      label: 'Caixas & Utensílios',
-      description: 'Caixas INPA, extratores e insumos',
-      icon: Wrench,
-      count: countUtensilios,
-    },
-    {
-      id: 'livros',
-      label: 'Livros & Guias',
-      description: 'Manuais práticos & guias ASF',
-      icon: BookOpen,
-      count: countLivros,
-    },
-    {
-      id: 'afiliados',
-      label: 'Ofertas & Afiliados',
-      description: 'Parceiros com cupom de desconto',
-      icon: ShoppingBag,
-      count: countAfiliados,
-    },
-  ];
-
-  const filteredItems = items.filter((item) => {
-    let matchesCategory = true;
-    if (selectedCategory === 'all') {
-      matchesCategory = true;
-    } else if (selectedCategory === 'utensilios') {
-      matchesCategory = item.category === 'caixas_equipamentos' || item.category === 'insumos_atrativos';
-    } else if (selectedCategory === 'plantas') {
-      matchesCategory = item.category === 'plantas_sementes';
-    } else if (selectedCategory === 'livros') {
-      matchesCategory = item.category === 'livros_cursos';
-    } else if (selectedCategory === 'afiliados') {
-      matchesCategory = !!item.isAffiliate;
-    } else {
-      matchesCategory = item.category === selectedCategory;
-    }
-    
-    let matchesSource = true;
-    if (filterSource === 'local') matchesSource = !item.isAffiliate;
-    if (filterSource === 'affiliate') matchesSource = !!item.isAffiliate;
-
-    const q = searchQuery.toLowerCase().trim();
-    const matchesSearch = !q || (
-      item.title.toLowerCase().includes(q) ||
-      item.description.toLowerCase().includes(q) ||
-      item.sellerName.toLowerCase().includes(q) ||
-      item.sellerCityState.toLowerCase().includes(q) ||
-      (item.discountCoupon && item.discountCoupon.toLowerCase().includes(q)) ||
-      (item.affiliatePlatform && item.affiliatePlatform.toLowerCase().includes(q))
-    );
-
-    let matchesPlantSub = true;
-    if (selectedCategory === 'plantas' && plantSubFilter !== 'all') {
-      const lowerT = item.title.toLowerCase();
-      const lowerD = item.description.toLowerCase();
-      if (plantSubFilter === 'sementes') {
-        matchesPlantSub = lowerT.includes('semente') || lowerD.includes('semente') || item.condition === 'Sementes Selecionadas';
-      } else if (plantSubFilter === 'arvores') {
-        matchesPlantSub = lowerD.includes('árvore') || lowerD.includes('arvoreta') || lowerT.includes('árvore') || lowerT.includes('eucalipto');
-      } else if (plantSubFilter === 'arbustos') {
-        matchesPlantSub = lowerD.includes('arbusto') || lowerT.includes('vassoura') || lowerT.includes('guamirim') || lowerD.includes('arbusto');
-      } else if (plantSubFilter === 'trepadeiras') {
-        matchesPlantSub = lowerD.includes('trepadeira') || lowerT.includes('trepadeira') || lowerT.includes('amor-agarradinho') || lowerT.includes('cipó') || lowerT.includes('guaco');
-      } else if (plantSubFilter === 'frutiferas') {
-        matchesPlantSub = lowerD.includes('frutífera') || lowerT.includes('cereja') || lowerT.includes('pitanga') || lowerT.includes('grumixama') || lowerT.includes('camboim') || lowerT.includes('calabura') || lowerT.includes('amora') || lowerT.includes('goiaba');
-      } else if (plantSubFilter === 'ervas') {
-        matchesPlantSub = lowerD.includes('erva') || lowerD.includes('horta') || lowerD.includes('medicinal') || lowerT.includes('cebolinha') || lowerT.includes('manjericão') || lowerT.includes('alecrim') || lowerT.includes('hortelã');
-      }
-    }
-
-    return matchesCategory && matchesSource && matchesSearch && matchesPlantSub;
-  });
-
-  const getWhatsappUrl = (phone?: string, itemTitle?: string) => {
-    if (!phone) return '#';
-    const cleanPhone = phone.replace(/\D/g, '');
-    const message = encodeURIComponent(
-      `Olá! Vi o seu produto "${itemTitle}" na Vitrine Oficial MeliApp e gostaria de obter mais informações!`
-    );
-    return `https://wa.me/55${cleanPhone}?text=${message}`;
+  const scrollToTransparency = () => {
+    const el = document.getElementById('transparencia-afiliados');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
-      
-      {/* Toast Feedback Notification */}
+      {/* Toast Feedback */}
       {toastMessage && (
-        <div className="fixed top-20 right-4 sm:right-8 z-50 bg-emerald-900 text-amber-200 px-5 py-3.5 rounded-2xl shadow-2xl border-2 border-amber-400 flex items-center space-x-3 animate-in slide-in-from-top-4 duration-200">
-          <div className="w-8 h-8 rounded-xl bg-amber-400 text-emerald-950 flex items-center justify-center flex-shrink-0 font-black">
-            <Check className="w-5 h-5 text-emerald-950 stroke-[3]" />
-          </div>
-          <div className="pr-2">
-            <h4 className="font-extrabold text-sm text-white">Sucesso!</h4>
-            <p className="text-xs text-amber-200 font-medium">{toastMessage}</p>
-          </div>
+        <div className="fixed top-20 right-4 sm:right-8 z-50 bg-emerald-950 text-amber-100 px-4 py-3 rounded-2xl shadow-2xl border border-amber-400 flex items-center space-x-3 max-w-md">
+          <CheckCircle2 className="w-5 h-5 text-amber-300 shrink-0" />
+          <p className="text-xs font-semibold leading-snug">{toastMessage}</p>
           <button
+            type="button"
             onClick={() => setToastMessage(null)}
-            className="p-1 hover:bg-emerald-800 text-amber-300 rounded-lg transition-colors cursor-pointer"
+            className="p-1 hover:bg-emerald-900 text-amber-300 rounded-lg cursor-pointer"
+            aria-label="Fechar aviso"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      {/* Top Admin Control Bar (When in Admin Mode) */}
+      {/* Painel Exclusivo do Administrador */}
       {isAdmin && (
-        <div className="bg-gradient-to-r from-amber-950 via-stone-900 to-emerald-950 text-amber-200 p-4 sm:p-5 rounded-3xl border-2 border-amber-500 shadow-xl flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-          <div className="flex items-center space-x-3">
-            <div className="w-11 h-11 rounded-2xl bg-amber-400 text-emerald-950 flex items-center justify-center font-black flex-shrink-0 shadow-md">
-              <Key className="w-6 h-6 text-emerald-950" />
-            </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <span className="bg-amber-400 text-emerald-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                  Painel do Administrador
-                </span>
-                <span className="text-xs text-amber-300 font-bold">Gestão Exclusiva do Catálogo & Afiliados</span>
+        <div className="bg-gradient-to-r from-amber-950 via-stone-900 to-emerald-950 text-amber-100 p-4 sm:p-5 rounded-3xl border-2 border-amber-500 shadow-lg space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-start space-x-3">
+              <div className="w-10 h-10 rounded-2xl bg-amber-400 text-emerald-950 flex items-center justify-center shrink-0">
+                <Key className="w-5 h-5" />
               </div>
-              <p className="text-xs text-stone-300 font-medium mt-0.5">
-                Você está autenticado como administrador ({currentUser?.email}). Gerencie os produtos da vitrine oficial.
-              </p>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="bg-amber-400 text-emerald-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                    Painel do Administrador
+                  </span>
+                  <span className="text-xs text-amber-200 font-bold">
+                    {publicEvaluated.length} ativos na vitrine • {pendingCount} em rascunho/ocultos
+                  </span>
+                </div>
+                <p className="text-xs text-stone-300 mt-0.5">
+                  Sessão admin ({currentUser?.email}). Produtos sem URL válida ou sem data de consulta de preço ficam fora da vitrine pública até revisão.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {onAddItem && (
+                <button
+                  type="button"
+                  onClick={handleOpenBlankAddModal}
+                  className="bg-amber-400 hover:bg-amber-300 text-emerald-950 font-black px-3.5 py-2 rounded-xl text-xs flex items-center space-x-1.5 cursor-pointer shadow-xs"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Cadastrar Produto</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setIsAffiliateGuideOpen(true)}
+                className="bg-stone-800 hover:bg-stone-700 text-amber-100 border border-amber-500/40 font-bold px-3 py-2 rounded-xl text-xs flex items-center space-x-1.5 cursor-pointer"
+              >
+                <BadgePercent className="w-4 h-4 text-amber-300" />
+                <span>Guia de Afiliados</span>
+              </button>
+
+              {onRestoreDefaultCatalog && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRestoreDefaultCatalog();
+                    setToastMessage('Catálogo Raízer recarregado: itens com preço visível ativos e indisponíveis em rascunho.');
+                  }}
+                  className="bg-emerald-900 hover:bg-emerald-800 text-emerald-100 border border-emerald-600/60 font-bold px-3 py-2 rounded-xl text-xs flex items-center space-x-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Sincronizar Raízer</span>
+                </button>
+              )}
+
+              {onClearItems && items.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearAll(true)}
+                  className="bg-rose-950/90 hover:bg-rose-900 text-rose-100 border border-rose-600/70 font-bold px-3 py-2 rounded-xl text-xs flex items-center space-x-1.5 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Limpar</span>
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center flex-wrap gap-2 w-full lg:w-auto justify-start lg:justify-end">
+          {/* Alternador de Visão Admin */}
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10 text-xs">
             <button
-              onClick={() => handleOpenBlankAddModal(true)}
-              className="bg-amber-400 hover:bg-amber-300 text-emerald-950 font-black px-4 py-2.5 rounded-xl text-xs flex items-center space-x-1.5 shadow-md transition-all cursor-pointer"
+              type="button"
+              onClick={() => setAdminViewMode('storefront')}
+              className={`px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                adminViewMode === 'storefront'
+                  ? 'bg-white text-stone-950'
+                  : 'bg-white/10 text-stone-200 hover:bg-white/20'
+              }`}
             >
-              <Plus className="w-4 h-4 stroke-[3]" />
-              <span>+ Adicionar Produto / Link</span>
+              <Eye className="w-3.5 h-3.5" />
+              <span>Vitrine Pública ({publicEvaluated.length})</span>
             </button>
-
-            {onRestoreDefaultCatalog && (
-              <button
-                onClick={() => {
-                  onRestoreDefaultCatalog();
-                  setToastMessage('Catálogo Oficial da Raízer e parceiros restaurado com sucesso!');
-                }}
-                className="bg-emerald-900 hover:bg-emerald-800 text-emerald-100 border border-emerald-500/70 font-bold px-3.5 py-2.5 rounded-xl text-xs flex items-center space-x-1.5 transition-all cursor-pointer shadow-xs"
-                title="Recarregar e sincronizar catálogo completo da Raízer"
-              >
-                <RotateCcw className="w-4 h-4 text-amber-300" />
-                <span>Restaurar Catálogo Raízer</span>
-              </button>
-            )}
-
-            {onClearItems && items.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setConfirmClearAll(true)}
-                className="bg-rose-950/80 hover:bg-rose-900 text-rose-200 border border-rose-600/70 font-bold px-3.5 py-2.5 rounded-xl text-xs flex items-center space-x-1.5 transition-all cursor-pointer"
-                title="Limpar todos os produtos"
-              >
-                <Trash2 className="w-4 h-4 text-rose-300" />
-                <span>Limpar Catálogo</span>
-              </button>
-            )}
-
             <button
-              onClick={() => setIsAffiliateGuideOpen(true)}
-              className="bg-amber-800/80 hover:bg-amber-800 text-amber-100 border border-amber-500/50 font-bold px-3.5 py-2.5 rounded-xl text-xs flex items-center space-x-1.5 transition-all cursor-pointer"
+              type="button"
+              onClick={() => setAdminViewMode('maintenance')}
+              className={`px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                adminViewMode === 'maintenance'
+                  ? 'bg-amber-400 text-emerald-950'
+                  : 'bg-white/10 text-amber-200 hover:bg-white/20'
+              }`}
             >
-              <BadgePercent className="w-4 h-4 text-amber-300" />
-              <span>Guia de Afiliados & Links</span>
+              <Wrench className="w-3.5 h-3.5" />
+              <span>Manutenção & Revisão ({evaluatedAll.length} itens • {pendingCount} pendências)</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Main Store Banner Hero (Curated Store View for Customers) */}
-      <div className="bg-gradient-to-br from-emerald-950 via-emerald-900 to-amber-950 text-white rounded-3xl p-6 sm:p-8 shadow-lg border border-amber-500/20 relative overflow-hidden">
-        <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-amber-400/10 via-transparent to-transparent pointer-events-none" />
-        
-        <div className="relative z-10 max-w-3xl space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center space-x-2 bg-amber-400/20 text-amber-300 px-3 py-1 rounded-full text-xs font-bold border border-amber-400/30">
-              <ShoppingBag className="w-3.5 h-3.5 text-amber-400" />
-              <span>Vitrine & Loja Oficial MeliApp</span>
-            </div>
-
-            <div className="inline-flex items-center space-x-1.5 bg-lime-400/20 text-lime-300 px-3 py-1 rounded-full text-xs font-bold border border-lime-400/30">
-              <Sparkles className="w-3.5 h-3.5 text-lime-400" />
-              <span>Curadoria Técnica & Cupons Exclusivos</span>
-            </div>
-          </div>
-
-          <h1 className="text-2xl sm:text-3xl font-extrabold font-serif text-amber-100 tracking-tight">
-            Equipamentos, Mudas, Insumos & Ofertas Selecionadas
-          </h1>
-          <p className="text-stone-300 text-xs sm:text-sm leading-relaxed">
-            Produtos, ferramentas, pasto meliponófilo e insumos rigorosamente testados e recomendados para o manejo ideal das suas Abelhas Sem Ferrão. Aproveite cupons de desconto exclusivos da <strong>Shopee, AliExpress, Temu, TikTok Shop, Mercado Livre e Amazon</strong>!
-          </p>
-
-          {/* Customer Trust Badges */}
-          <div className="pt-2 flex flex-wrap gap-2 text-[11px] text-amber-200">
-            <span className="bg-white/10 px-3 py-1 rounded-xl border border-white/10 flex items-center space-x-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Itens Testados em Campo</span>
-            </span>
-            <span className="bg-white/10 px-3 py-1 rounded-xl border border-white/10 flex items-center space-x-1.5">
-              <BadgePercent className="w-3.5 h-3.5 text-amber-300" />
-              <span>Cupons com até 50% de Desconto</span>
-            </span>
-            <span className="bg-white/10 px-3 py-1 rounded-xl border border-white/10 flex items-center space-x-1.5">
-              <Truck className="w-3.5 h-3.5 text-lime-300" />
-              <span>Envio com Rastreamento Seguro</span>
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Filter Source Tabs (All / Local / Affiliate Deals) & Action Button */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center space-x-2 bg-stone-100 p-1 rounded-2xl border border-stone-200 text-xs font-bold">
-          <button
-            onClick={() => setFilterSource('all')}
-            className={`px-4 py-2 rounded-xl transition-all cursor-pointer ${
-              filterSource === 'all'
-                ? 'bg-white text-emerald-950 shadow-xs border border-stone-200'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            Todos os Produtos ({items.length})
-          </button>
-          <button
-            onClick={() => setFilterSource('affiliate')}
-            className={`px-4 py-2 rounded-xl transition-all flex items-center space-x-1.5 cursor-pointer ${
-              filterSource === 'affiliate'
-                ? 'bg-white text-emerald-950 shadow-xs border border-stone-200'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <BadgePercent className="w-3.5 h-3.5 text-orange-600" />
-            <span>Ofertas & E-commerce Parceiro ({items.filter((i) => i.isAffiliate).length})</span>
-          </button>
-          <button
-            onClick={() => setFilterSource('local')}
-            className={`px-4 py-2 rounded-xl transition-all flex items-center space-x-1.5 cursor-pointer ${
-              filterSource === 'local'
-                ? 'bg-white text-emerald-950 shadow-xs border border-stone-200'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <Store className="w-3.5 h-3.5 text-amber-600" />
-            <span>Produtores & Caixas ({items.filter((i) => !i.isAffiliate).length})</span>
-          </button>
-        </div>
-
-        <div className="flex items-center space-x-2">
-          {onRestoreDefaultCatalog && (
-            <button
-              onClick={() => {
-                onRestoreDefaultCatalog();
-                setToastMessage('Catálogo Oficial da Raízer e parceiros sincronizado com sucesso!');
-              }}
-              className="bg-emerald-800 hover:bg-emerald-700 text-amber-200 border border-emerald-600/60 font-bold px-3.5 py-2.5 rounded-2xl text-xs flex items-center space-x-1.5 shadow-xs transition-all cursor-pointer"
-              title="Restaurar mudas e sementes do viveiro Raízer"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
-              <span>Sincronizar Catálogo Raízer</span>
-            </button>
-          )}
-
-          <button
-            onClick={() => handleOpenBlankAddModal(isAdmin)}
-            className="bg-amber-400 hover:bg-amber-300 text-emerald-950 font-black px-4 py-2.5 rounded-2xl text-xs flex items-center space-x-2 shadow-xs transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4 stroke-[3]" />
-            <span>Cadastrar Novo Produto</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Filters & Search Bar */}
-      <div className="bg-white p-4 sm:p-5 rounded-3xl border border-stone-200 shadow-xs space-y-4">
-        
-        {/* Real-time Search Input */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <label htmlFor="marketplace-search" className="text-xs font-bold text-stone-800 flex items-center space-x-1.5">
-              <Search className="w-3.5 h-3.5 text-amber-600" />
-              <span>Buscar Produtos & Ofertas em Tempo Real</span>
-            </label>
-            {searchQuery && (
-              <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 animate-fadeIn">
-                {filteredItems.length} {filteredItems.length === 1 ? 'produto encontrado' : 'produtos encontrados'}
-              </span>
-            )}
-          </div>
-
-          <div className="relative">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
-            <input
-              id="marketplace-search"
-              type="text"
-              placeholder="Digite o nome do produto (ex: Sugador USB, Ora-pro-nóbis, Caixa INPA, Dombéia, Shopee, Mel...)"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-10 py-3 bg-stone-50 border border-stone-200 rounded-2xl text-xs sm:text-sm text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:bg-white transition-all shadow-2xs placeholder:text-stone-400"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-stone-200 hover:bg-stone-300 text-stone-700 flex items-center justify-center text-xs font-bold transition-colors cursor-pointer"
-                title="Limpar busca"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-
-          {/* Quick Search Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-[11px] scrollbar-none">
-            <span className="text-stone-400 font-medium whitespace-nowrap text-[10px]">Buscas rápidas:</span>
-            {['Raizer', 'Ora-pro-nóbis', 'Sugador USB', 'Caixa INPA', 'Dombéia', 'Mel de Jataí', 'Atrativo', 'Shopee', 'AliExpress'].map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => setSearchQuery(tag)}
-                className={`px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-                  searchQuery.toLowerCase() === tag.toLowerCase()
-                    ? 'bg-amber-400 text-emerald-950 font-black shadow-2xs'
-                    : 'bg-stone-100 hover:bg-amber-50 text-stone-600 hover:text-stone-900 border border-stone-200/80'
-                }`}
-              >
-                {tag}
-              </button>
-            ))}
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="text-[10px] text-rose-600 hover:text-rose-800 underline font-bold whitespace-nowrap ml-1 cursor-pointer"
-              >
-                Limpar busca
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Primary Category Filtering System (Utensílios, Plantas, Livros, Afiliados, Todos) */}
-        <div className="space-y-3 pt-1 border-t border-stone-100">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-1.5 text-xs font-bold text-stone-800">
-              <Filter className="w-3.5 h-3.5 text-amber-600" />
-              <span>Filtrar por Categoria:</span>
-            </div>
-            {selectedCategory !== 'all' && (
-              <button
-                type="button"
-                onClick={() => setSelectedCategory('all')}
-                className="text-[11px] text-amber-700 hover:text-amber-900 font-bold underline cursor-pointer"
-              >
-                Limpar categoria (Ver todos)
-              </button>
-            )}
-          </div>
-
-          {/* Primary Cards / Tabs for core requested categories */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
-            {PRIMARY_FILTER_TABS.map((tab) => {
-              const Icon = tab.icon;
-              const isSelected = selectedCategory === tab.id;
-
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setSelectedCategory(tab.id)}
-                  className={`p-3 rounded-2xl border text-left transition-all relative overflow-hidden flex flex-col justify-between cursor-pointer group ${
-                    isSelected
-                      ? 'bg-gradient-to-br from-emerald-950 to-stone-900 text-white border-amber-400 shadow-md ring-2 ring-amber-400/40'
-                      : 'bg-stone-50 hover:bg-stone-100/90 text-stone-800 border-stone-200 hover:border-amber-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between w-full mb-1">
-                    <div
-                      className={`w-7 h-7 rounded-xl flex items-center justify-center transition-colors ${
-                        isSelected
-                          ? 'bg-amber-400 text-emerald-950 font-black'
-                          : 'bg-stone-200/80 group-hover:bg-amber-100 text-stone-700 group-hover:text-amber-900'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <span
-                      className={`text-[10px] font-mono font-black px-2 py-0.5 rounded-full ${
-                        isSelected
-                          ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
-                          : 'bg-stone-200 text-stone-600'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className={`text-xs font-black block tracking-tight ${isSelected ? 'text-amber-300' : 'text-stone-900'}`}>
-                      {tab.label}
-                    </span>
-                    <span className={`text-[10px] leading-tight line-clamp-1 mt-0.5 ${isSelected ? 'text-stone-300' : 'text-stone-500'}`}>
-                      {tab.description}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Secondary Subcategories Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pt-1 pb-0.5 scrollbar-none text-[11px]">
-            <span className="text-stone-400 font-medium whitespace-nowrap text-[10px] mr-1">Outras categorias:</span>
-            
-            <button
-              type="button"
-              onClick={() => setSelectedCategory('mel_produtos')}
-              className={`px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap flex items-center space-x-1.5 transition-all cursor-pointer ${
-                selectedCategory === 'mel_produtos'
-                  ? 'bg-amber-500 text-emerald-950 font-black shadow-xs'
-                  : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-              }`}
-            >
-              <Droplets className="w-3.5 h-3.5" />
-              <span>Mel & Derivados</span>
-              <span className="bg-stone-200 text-stone-700 text-[10px] px-1.5 py-0.2 rounded-full font-mono">
-                {countMel}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSelectedCategory('enxames_matrizes')}
-              className={`px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap flex items-center space-x-1.5 transition-all cursor-pointer ${
-                selectedCategory === 'enxames_matrizes'
-                  ? 'bg-amber-500 text-emerald-950 font-black shadow-xs'
-                  : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-              }`}
-            >
-              <GitFork className="w-3.5 h-3.5" />
-              <span>Enxames & Matrizes</span>
-              <span className="bg-stone-200 text-stone-700 text-[10px] px-1.5 py-0.2 rounded-full font-mono">
-                {countEnxames}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSelectedCategory('presentes_acessorios')}
-              className={`px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap flex items-center space-x-1.5 transition-all cursor-pointer ${
-                selectedCategory === 'presentes_acessorios'
-                  ? 'bg-amber-500 text-emerald-950 font-black shadow-xs'
-                  : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-              }`}
-            >
-              <Gift className="w-3.5 h-3.5" />
-              <span>Presentes e Acessórios</span>
-              <span className="bg-stone-200 text-stone-700 text-[10px] px-1.5 py-0.2 rounded-full font-mono">
-                {countPresentes}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSelectedCategory('servicos')}
-              className={`px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap flex items-center space-x-1.5 transition-all cursor-pointer ${
-                selectedCategory === 'servicos'
-                  ? 'bg-amber-500 text-emerald-950 font-black shadow-xs'
-                  : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-              }`}
-            >
-              <Store className="w-3.5 h-3.5" />
-              <span>Serviços & Resgates</span>
-              <span className="bg-stone-200 text-stone-700 text-[10px] px-1.5 py-0.2 rounded-full font-mono">
-                {countServicos}
-              </span>
-            </button>
-          </div>
-
-          {/* Active Filter Indicator Badge */}
-          {selectedCategory !== 'all' && (
-            <div className="bg-amber-50 border border-amber-200/80 rounded-xl px-3 py-1.5 flex items-center justify-between text-xs text-amber-950">
-              <div className="flex items-center space-x-2">
-                <span className="font-bold">Categoria ativa:</span>
-                <span className="bg-amber-200/80 text-emerald-950 font-black px-2 py-0.5 rounded-lg text-[11px] uppercase">
-                  {selectedCategory === 'utensilios' && '🛠️ Utensílios & Equipamentos'}
-                  {selectedCategory === 'plantas' && '🌱 Plantas & Sementes (Raizer)'}
-                  {selectedCategory === 'livros' && '📚 Livros & Guias Práticos'}
-                  {selectedCategory === 'afiliados' && '🏷️ Afiliados & E-commerce Parceiro'}
-                  {selectedCategory === 'mel_produtos' && '🍯 Mel & Derivados'}
-                  {selectedCategory === 'enxames_matrizes' && '🐝 Enxames & Matrizes'}
-                  {selectedCategory === 'presentes_acessorios' && '🎁 Presentes e Acessórios'}
-                  {selectedCategory === 'servicos' && '🤝 Serviços & Consultoria'}
-                </span>
-                <span className="text-stone-500 text-[11px]">({filteredItems.length} {filteredItems.length === 1 ? 'item' : 'itens'})</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedCategory('all')}
-                className="text-amber-800 hover:text-amber-950 font-bold hover:underline text-[11px] flex items-center space-x-1 cursor-pointer"
-              >
-                <span>Mostrar todos</span>
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          {/* Raizer Flora Special Sub-filter for Plants & Seeds */}
-          {selectedCategory === 'plantas' && (
-            <div className="bg-gradient-to-r from-emerald-950 via-stone-900 to-emerald-950 rounded-2xl p-4 text-white border border-emerald-800/40 shadow-sm space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center space-x-2">
-                  <div className="w-8 h-8 rounded-xl bg-amber-400 text-emerald-950 flex items-center justify-center font-black flex-shrink-0">
-                    <Sprout className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-amber-300 uppercase tracking-wider flex items-center space-x-1.5 flex-wrap">
-                      <span>Catálogo Oficial Raízer • Pasto Meliponófilo</span>
-                      <span className="bg-amber-400/20 text-amber-300 text-[10px] px-2 py-0.2 rounded-full border border-amber-400/40 font-mono">
-                        {countPlantas} Espécies
-                      </span>
-                    </h4>
-                    <p className="text-[11px] text-stone-300">
-                      Mudas com procedência botânica e sementes selecionadas pelo Viveiro Raízer para pasto de abelhas sem ferrão.
-                    </p>
-                  </div>
-                </div>
-
-                <a
-                  href="https://raizer.com.br"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center space-x-1.5 bg-amber-400 hover:bg-amber-300 text-emerald-950 text-xs font-black px-3.5 py-1.5 rounded-xl transition-all shadow-xs self-start sm:self-auto cursor-pointer"
-                >
-                  <span>Visitar Loja Raízer</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </div>
-
-              {/* Sub-filter chips for Raizer items */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pt-1 pb-0.5 scrollbar-none text-[11px]">
-                <span className="text-amber-200/70 font-semibold text-[10px] whitespace-nowrap">Filtrar por:</span>
-                {[
-                  { id: 'all', label: 'Todas as Espécies' },
-                  { id: 'sementes', label: '🌱 Sementes' },
-                  { id: 'arvores', label: '🌳 Árvores Nativas' },
-                  { id: 'arbustos', label: '🌿 Arbustos & Flores' },
-                  { id: 'trepadeiras', label: '🌸 Trepadeiras' },
-                  { id: 'frutiferas', label: '🍒 Frutíferas' },
-                  { id: 'ervas', label: '🪴 Ervas & Medicinais' },
-                ].map((chip) => (
-                  <button
-                    key={chip.id}
-                    type="button"
-                    onClick={() => setPlantSubFilter(chip.id as any)}
-                    className={`px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                      plantSubFilter === chip.id
-                        ? 'bg-amber-400 text-emerald-950 font-black shadow-xs'
-                        : 'bg-white/10 text-stone-200 hover:bg-white/20 border border-white/10'
-                    }`}
-                  >
-                    {chip.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Grid of Marketplace Items */}
-      {filteredItems.length === 0 ? (
-        <div className="bg-white rounded-3xl p-8 sm:p-12 text-center border border-stone-200 shadow-xs space-y-5 max-w-xl mx-auto my-8">
-          <div className="w-16 h-16 rounded-3xl bg-amber-100 border border-amber-300 text-amber-900 flex items-center justify-center mx-auto shadow-xs">
-            <Store className="w-8 h-8 text-amber-700" />
-          </div>
-          <div className="space-y-2">
-            <h3 className="font-extrabold text-stone-900 text-lg sm:text-xl font-serif">
-              {items.length === 0 ? 'Vitrine Pronta para Produtos Reais' : 'Nenhum produto encontrado'}
-            </h3>
-            <p className="text-xs text-stone-600 max-w-md mx-auto leading-relaxed">
-              {items.length === 0
-                ? 'Os produtos de teste foram removidos. A Loja está 100% pronta para você cadastrar seus produtos reais: links de afiliados com comissão (Shopee, AliExpress, Amazon, Mercado Livre, Raizer) e produtos ou serviços de produtores locais.'
-                : 'Não encontramos resultados para a sua busca ou filtro selecionado. Tente alterar os termos pesquisados.'}
-            </p>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
-            {isAdmin ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleOpenBlankAddModal(true)}
-                  className="w-full sm:w-auto bg-amber-400 hover:bg-amber-300 text-emerald-950 font-black text-xs px-5 py-3 rounded-xl cursor-pointer shadow-md inline-flex items-center justify-center space-x-1.5 transition-all"
-                >
-                  <BadgePercent className="w-4 h-4 text-emerald-950" />
-                  <span>+ Produto de Afiliado (E-commerce)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleOpenBlankAddModal(false)}
-                  className="w-full sm:w-auto bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-bold text-xs px-5 py-3 rounded-xl cursor-pointer shadow-md inline-flex items-center justify-center space-x-1.5 transition-all"
-                >
-                  <Store className="w-4 h-4 text-amber-300" />
-                  <span>+ Produto de Produtor Local</span>
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedCategory('all');
-                  setSearchQuery('');
-                  setFilterSource('all');
-                }}
-                className="bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold text-xs px-4 py-2.5 rounded-xl cursor-pointer"
-              >
-                Ver Todos os Produtos
-              </button>
-            )}
-          </div>
-        </div>
+      {/* Modo Manutenção (Admin Only) */}
+      {isAdmin && adminViewMode === 'maintenance' ? (
+        <MarketplaceAdminMaintenance
+          evaluatedItems={evaluatedAll}
+          categoryLabels={CATEGORY_META}
+          raizerAgreement={raizerAgreement}
+          onSaveRaizerAgreement={handleSaveRaizerAgreement}
+          duplicateMerges={RAIZER_MARKETPLACE_DUPLICATE_MERGES}
+          onEditItem={handleOpenEditModal}
+          onQuickStatusChange={handleQuickStatusChange}
+          onToggleAffiliateLinkFixed={handleToggleAffiliateLinkFixed}
+          onRequestDeleteItem={onDeleteItem ? (item) => setPendingDeleteItem(item) : undefined}
+        />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-          {filteredItems.map((item) => {
-            const categoryInfo = CATEGORY_LABELS[item.category];
-            const CatIcon = categoryInfo.icon;
-            const isFav = favorites.includes(item.id);
-            const isAffiliate = !!item.isAffiliate;
-            const platformConfig = item.affiliatePlatform ? PLATFORM_COLORS[item.affiliatePlatform] : null;
-            
-            // Calculate Discount Percentage
-            let discountPercent = 0;
-            if (item.originalPriceBrl && item.originalPriceBrl > item.priceBrl) {
-              discountPercent = Math.round(((item.originalPriceBrl - item.priceBrl) / item.originalPriceBrl) * 100);
-            }
+        <>
+          {/* Hero Factual da Vitrine (sem promessas sem evidência e sem favo hexagonal) */}
+          <div className="bg-gradient-to-br from-emerald-950 via-emerald-900 to-stone-900 text-white rounded-3xl p-5 sm:p-7 shadow-md border border-emerald-800/60">
+            <div className="max-w-3xl space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center space-x-1.5 bg-amber-400/20 text-amber-200 px-3 py-1 rounded-full text-xs font-bold border border-amber-400/30">
+                  <ShoppingBag className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Vitrine de Indicações & Parceiros • Meliponário do Chef</span>
+                </span>
+              </div>
 
-            return (
-              <div
-                key={item.id}
-                className="bg-white rounded-3xl border border-stone-200 overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between group relative"
-              >
-                {/* Admin Action Buttons (Edit & Delete) */}
-                {isAdmin && (
-                  <div className="absolute top-3 right-12 z-20 flex items-center space-x-1.5">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenEditModal(item);
-                      }}
-                      className="w-8 h-8 rounded-full bg-amber-400 text-emerald-950 flex items-center justify-center hover:bg-amber-300 shadow-md transition-all cursor-pointer font-bold"
-                      title="Editar produto / link de afiliado (Admin)"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    {onDeleteItem && (
+              <h1 className="text-xl sm:text-2xl font-extrabold font-serif text-amber-100 tracking-tight">
+                Plantas, Sementes, Equipamentos e Livros para Meliponicultura
+              </h1>
+              <p className="text-stone-200 text-xs sm:text-sm leading-relaxed">
+                Indicações de mudas e sementes da Raízer e de itens em plataformas externas. Cada produto ativo exibe o preço na data em que foi consultado — valores, estoque, frete, prazo e pagamento são sempre definidos no site do vendedor.
+              </p>
+
+              <div className="pt-1 flex flex-wrap items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={scrollToTransparency}
+                  className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-amber-200 border border-white/20 px-3 py-1.5 rounded-xl font-semibold cursor-pointer transition-colors"
+                >
+                  <Info className="w-3.5 h-3.5" />
+                  <span>Como funcionam os links externos e a curadoria</span>
+                </button>
+                {syncStatus === 'loading' && (
+                  <span
+                    role="status"
+                    aria-live="polite"
+                    className="inline-flex items-center gap-1.5 text-[11px] text-emerald-100 bg-emerald-950/60 border border-emerald-700/60 px-2.5 py-1 rounded-xl"
+                  >
+                    <RotateCcw className="w-3 h-3 animate-spin text-amber-300" />
+                    <span>Sincronizando catálogo...</span>
+                  </span>
+                )}
+                {syncStatus === 'error' && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="inline-flex flex-wrap items-center gap-2 text-[11px] text-amber-100 bg-amber-950/80 border border-amber-400/50 px-3 py-1.5 rounded-xl"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <span>
+                      Não foi possível sincronizar o catálogo online agora ({syncError || 'exibindo catálogo local'}).
+                    </span>
+                    {onRetrySync && (
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setPendingDeleteItem(item);
-                        }}
-                        className="w-8 h-8 rounded-full bg-rose-600 text-white flex items-center justify-center hover:bg-rose-700 shadow-md transition-all cursor-pointer"
-                        title="Excluir produto da vitrine (Admin)"
-                        aria-label={`Excluir ${item.title}`}
+                        onClick={onRetrySync}
+                        className="underline font-bold text-amber-200 hover:text-white cursor-pointer"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        Tentar novamente
                       </button>
                     )}
                   </div>
                 )}
+              </div>
+            </div>
+          </div>
 
-                {/* Product Image & Badges */}
-                <div className="relative h-48 bg-stone-100 overflow-hidden border-b border-stone-100">
-                  <img
-                    src={item.imageUrl}
-                    alt={item.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    referrerPolicy="no-referrer"
-                    onError={handleImageError}
-                  />
-                  
-                  {/* Category Badge (Top Left) */}
-                  <div className="absolute top-3 left-3 flex flex-col gap-1 z-10">
-                    <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-xl shadow-xs flex items-center space-x-1 backdrop-blur-xs border ${categoryInfo.color}`}>
-                      <CatIcon className="w-3 h-3" />
-                      <span>{categoryInfo.label}</span>
-                    </span>
-
-                    {/* Affiliate Platform Badge */}
-                    {isAffiliate && platformConfig && (
-                      <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-lg shadow-sm flex items-center space-x-1 border ${platformConfig.bg} ${platformConfig.text} ${platformConfig.border}`}>
-                        <ExternalLink className="w-2.5 h-2.5" />
-                        <span>{platformConfig.label}</span>
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Favorite Toggle Button (Top Right) */}
-                  <button
-                    onClick={() => toggleFavorite(item.id)}
-                    className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-white/90 backdrop-blur-xs flex items-center justify-center text-stone-600 hover:text-rose-600 shadow-xs transition-colors cursor-pointer"
-                    title={isFav ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
+          {/* Busca e Categorias (sem categorias vazias para usuário comum e sem contadores duplicados) */}
+          {(publicEvaluated.length > 0 || isAdmin) && (
+            <div className="bg-white dark:bg-stone-900 p-4 sm:p-5 rounded-3xl border border-stone-200 dark:border-stone-800 shadow-xs space-y-4">
+              {/* Busca */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="marketplace-search"
+                    className="text-xs font-bold text-stone-800 dark:text-stone-200 flex items-center space-x-1.5"
                   >
-                    <Heart className={`w-4 h-4 ${isFav ? 'fill-rose-500 text-rose-500' : ''}`} />
-                  </button>
-
-                  {/* Condition & Discount Badge (Bottom Left Overlay) */}
-                  <div className="absolute bottom-2 left-3 flex items-center space-x-1.5 z-10">
-                    <span className="bg-emerald-950/90 text-amber-300 text-[10px] font-bold px-2 py-0.5 rounded-md backdrop-blur-xs border border-amber-400/30">
-                      {item.condition}
-                    </span>
-
-                    {discountPercent > 0 && (
-                      <span className="bg-rose-600 text-white text-[10px] font-black px-2 py-0.5 rounded-md shadow-xs flex items-center space-x-0.5 animate-pulse">
-                        <TrendingDown className="w-2.5 h-2.5" />
-                        <span>-{discountPercent}% OFF</span>
-                      </span>
-                    )}
-                  </div>
+                    <Search className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
+                    <span>Buscar na Vitrine</span>
+                  </label>
+                  <span className="text-xs font-bold text-stone-700 dark:text-stone-300">
+                    {filteredPublicItems.length}{' '}
+                    {filteredPublicItems.length === 1 ? 'produto ativo' : 'produtos ativos'}
+                  </span>
                 </div>
 
-                {/* Content Body */}
-                <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
-                  <div className="space-y-2">
-                    
-                    {/* Price Header */}
-                    <div className="flex items-baseline justify-between">
-                      <div>
-                        {item.originalPriceBrl && (
-                          <span className="text-stone-400 text-[10px] line-through block">
-                            De R$ {item.originalPriceBrl.toFixed(2).replace('.', ',')}
-                          </span>
-                        )}
-                        <div className="flex items-baseline space-x-1">
-                          <span className="text-xl font-black text-amber-950 font-serif">
-                            R$ {item.priceBrl.toFixed(2).replace('.', ',')}
-                          </span>
-                          {item.unit && (
-                            <span className="text-[10px] text-stone-500 font-medium">/{item.unit}</span>
-                          )}
-                        </div>
-                      </div>
+                <div className="relative">
+                  <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
+                  <input
+                    id="marketplace-search"
+                    type="text"
+                    placeholder="Buscar por nome do produto, vendedor ou plataforma..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-10 pr-10 py-2.5 bg-stone-50 dark:bg-stone-800 border border-stone-300 dark:border-stone-700 rounded-2xl text-xs sm:text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-stone-200 dark:bg-stone-700 text-stone-800 dark:text-stone-100 flex items-center justify-center text-xs font-bold cursor-pointer"
+                      aria-label="Limpar busca"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </div>
 
-                      {/* Verified Seller / Rating */}
-                      {item.rating && (
-                        <div className="flex items-center space-x-1 text-amber-600 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200/80 text-[11px] font-bold">
-                          <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
-                          <span>{item.rating.toFixed(1)}</span>
-                          <span className="text-stone-400 text-[9px]">({item.reviewCount})</span>
-                        </div>
-                      )}
+              {/* Categorias — 1 categoria principal por produto, soma exata = Todos */}
+              {visibleCategoryKeys.length > 0 && (
+                <div className="space-y-2.5 pt-2 border-t border-stone-100 dark:border-stone-800">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-1.5 text-xs font-bold text-stone-800 dark:text-stone-200">
+                      <Filter className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
+                      <span>Categorias</span>
                     </div>
-
-                    {/* Title */}
-                    <h3 className="font-bold text-stone-900 text-sm leading-snug line-clamp-2 hover:text-emerald-800 transition-colors">
-                      <HighlightText text={item.title} highlight={searchQuery} />
-                    </h3>
-
-                    {/* Short Description */}
-                    <p className="text-xs text-stone-500 line-clamp-2 leading-snug">
-                      {item.description}
-                    </p>
-
-                    {/* Coupon Box if available */}
-                    {item.discountCoupon && (
-                      <div className="bg-amber-50/80 border border-dashed border-amber-300 p-2 rounded-xl flex items-center justify-between text-xs">
-                        <div className="flex items-center space-x-1 text-amber-900 font-bold text-[11px]">
-                          <BadgePercent className="w-3.5 h-3.5 text-amber-600" />
-                          <span>Cupom: <strong>{item.discountCoupon}</strong></span>
-                        </div>
-                        <button
-                          onClick={() => copyToClipboard(item.discountCoupon!, item.id)}
-                          className="bg-amber-400 hover:bg-amber-300 text-emerald-950 px-2 py-0.5 rounded-md font-bold text-[10px] flex items-center space-x-1 transition-colors cursor-pointer"
-                        >
-                          {copiedCouponId === item.id ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-900" />
-                              <span>Copiado!</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3 h-3" />
-                              <span>Copiar</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
+                    {selectedCategory !== 'all' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedCategory('all');
+                          setPlantSubFilter('all');
+                        }}
+                        className="text-xs text-amber-800 dark:text-amber-300 font-bold underline cursor-pointer"
+                      >
+                        Ver todas
+                      </button>
                     )}
-
-                    {/* Seller & Location Info */}
-                    <div className="bg-stone-50 p-2.5 rounded-xl border border-stone-100 text-[11px] space-y-1">
-                      <div className="flex items-center justify-between font-medium text-stone-800">
-                        <span className="flex items-center space-x-1 truncate">
-                          {isAffiliate ? (
-                            <Globe className="w-3 h-3 text-indigo-600 flex-shrink-0" />
-                          ) : (
-                            <Store className="w-3 h-3 text-amber-600 flex-shrink-0" />
-                          )}
-                          <span className="truncate font-semibold">{item.sellerName}</span>
-                        </span>
-                        {item.verifiedSeller && (
-                          <span title="Verificado MeliApp">
-                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center text-stone-500 text-[10px]">
-                        <MapPin className="w-3 h-3 text-stone-400 mr-1 flex-shrink-0" />
-                        <span className="truncate">{item.sellerCityState}</span>
-                      </div>
-                    </div>
-
-                    {/* Delivery Options Pills */}
-                    <div className="flex flex-wrap gap-1">
-                      {item.deliveryOptions.map((opt, idx) => (
-                        <span
-                          key={idx}
-                          className="bg-stone-100 text-stone-600 text-[9px] font-bold px-2 py-0.5 rounded-md flex items-center space-x-1"
-                        >
-                          <Truck className="w-2.5 h-2.5 text-emerald-700" />
-                          <span>{opt}</span>
-                        </span>
-                      ))}
-                    </div>
-
                   </div>
 
-                  {/* Actions Footer */}
-                  <div className="pt-3 border-t border-stone-100 flex items-center space-x-2">
+                  <div className="flex flex-wrap gap-2">
                     <button
-                      onClick={() => setViewingItem(item)}
-                      className="flex-1 bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold py-2.5 px-3 rounded-xl text-xs transition-colors text-center cursor-pointer"
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory('all');
+                        setPlantSubFilter('all');
+                      }}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer ${
+                        selectedCategory === 'all'
+                          ? 'bg-emerald-950 text-amber-300 border-amber-400'
+                          : 'bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:bg-stone-100'
+                      }`}
                     >
-                      Detalhes
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                      <span>Todos</span>
+                      <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/10">
+                        {publicEvaluated.length}
+                      </span>
                     </button>
 
-                    {isAffiliate && item.affiliateUrl ? (
-                      <a
-                        href={item.affiliateUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`flex-1 ${platformConfig ? platformConfig.bg : 'bg-emerald-700 hover:bg-emerald-800'} text-white font-extrabold py-2.5 px-3 rounded-xl text-xs transition-all flex items-center justify-center space-x-1.5 shadow-xs text-center`}
-                      >
-                        <span>Comprar na {item.affiliatePlatform || 'Loja'}</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    ) : item.sellerPhoneWhatsapp ? (
-                      <a
-                        href={getWhatsappUrl(item.sellerPhoneWhatsapp, item.title)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold py-2.5 px-3 rounded-xl text-xs transition-all flex items-center justify-center space-x-1.5 shadow-xs"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5 text-amber-300" />
-                        <span>Falar no WhatsApp</span>
-                      </a>
-                    ) : null}
+                    {visibleCategoryKeys.map((catKey) => {
+                      const meta = CATEGORY_META[catKey];
+                      const Icon = meta.icon;
+                      const count = categoryCounts[catKey] || 0;
+                      const isSelected = selectedCategory === catKey;
+                      const isSuspended = Boolean(meta.suspended);
+
+                      return (
+                        <button
+                          key={catKey}
+                          type="button"
+                          onClick={() => {
+                            setSelectedCategory(catKey);
+                            if (catKey !== 'plantas_sementes') setPlantSubFilter('all');
+                          }}
+                          className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'bg-emerald-950 text-amber-300 border-amber-400'
+                              : isSuspended
+                              ? 'bg-stone-100 dark:bg-stone-800/60 text-stone-500 dark:text-stone-400 border-dashed border-stone-300 dark:border-stone-700'
+                              : 'bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:bg-stone-100'
+                          }`}
+                          title={meta.shortDesc}
+                        >
+                          <Icon className="w-3.5 h-3.5 shrink-0" />
+                          <span>{meta.label}</span>
+                          <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/10">
+                            {count}
+                          </span>
+                          {isAdmin && isSuspended && (
+                            <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-100 text-amber-950 border border-amber-300">
+                              Oculta p/ público
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
 
+                  {/* Filtro secundário (não infla totais) somente quando em Plantas & Sementes com itens ativos */}
+                  {selectedCategory === 'plantas_sementes' && categoryCounts.plantas_sementes > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-stone-100 dark:border-stone-800 text-xs">
+                      <span className="text-stone-600 dark:text-stone-400 font-semibold mr-1">
+                        Refinar plantas:
+                      </span>
+                      {(
+                        [
+                          { id: 'all', label: 'Todas' },
+                          { id: 'sementes', label: 'Sementes' },
+                          { id: 'arvores', label: 'Árvores' },
+                          { id: 'arbustos', label: 'Arbustos' },
+                          { id: 'trepadeiras', label: 'Trepadeiras' },
+                          { id: 'frutiferas', label: 'Frutíferas' },
+                          { id: 'ervas', label: 'Ervas' },
+                        ] as const
+                      ).map((chip) => (
+                        <button
+                          key={chip.id}
+                          type="button"
+                          onClick={() => setPlantSubFilter(chip.id)}
+                          className={`px-2.5 py-1 rounded-lg font-semibold border cursor-pointer ${
+                            plantSubFilter === chip.id
+                              ? 'bg-amber-200 text-amber-950 border-amber-400'
+                              : 'bg-stone-50 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700'
+                          }`}
+                        >
+                          {chip.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
+              )}
+            </div>
+          )}
 
+          {/* Lista de Produtos Públicos */}
+          {filteredPublicItems.length === 0 ? (
+            <div className="bg-white dark:bg-stone-900 rounded-3xl p-6 sm:p-10 text-center border border-stone-200 dark:border-stone-800 shadow-xs space-y-4 max-w-2xl mx-auto">
+              <div className="w-14 h-14 rounded-2xl bg-amber-100 dark:bg-amber-950 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 flex items-center justify-center mx-auto">
+                <Store className="w-7 h-7" />
               </div>
-            );
-          })}
-        </div>
+
+              {publicEvaluated.length === 0 ? (
+                <div className="space-y-2">
+                  <h2 className="font-extrabold text-stone-900 dark:text-stone-100 text-lg font-serif">
+                    Vitrine em revisão de links e preços
+                  </h2>
+                  <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed max-w-lg mx-auto">
+                    Para manter transparência total, só exibimos produtos com link verificado, vendedor identificado e preço consultado com data registrada. Novos itens verificados aparecerão aqui conforme concluírmos a revisão do catálogo.
+                  </p>
+                  {isAdmin && (
+                    <div className="pt-3 flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setAdminViewMode('maintenance')}
+                        className="bg-amber-400 hover:bg-amber-300 text-emerald-950 font-black text-xs px-4 py-2.5 rounded-xl cursor-pointer inline-flex items-center gap-1.5 shadow-xs"
+                      >
+                        <Wrench className="w-4 h-4" />
+                        <span>Abrir Manutenção & Revisão ({pendingCount} itens pendentes)</span>
+                      </button>
+                      {onAddItem && (
+                        <button
+                          type="button"
+                          onClick={handleOpenBlankAddModal}
+                          className="bg-emerald-900 hover:bg-emerald-800 text-amber-200 font-bold text-xs px-4 py-2.5 rounded-xl cursor-pointer inline-flex items-center gap-1.5"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>Cadastrar Produto Verificado</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <h2 className="font-extrabold text-stone-900 dark:text-stone-100 text-base font-serif">
+                    Nenhum produto encontrado para este filtro
+                  </h2>
+                  <p className="text-xs text-stone-600 dark:text-stone-300">
+                    {isAdmin && SUSPENDED_MARKETPLACE_CATEGORIES.includes(selectedCategory as MarketplaceCategory)
+                      ? 'Esta categoria está suspensa na vitrine pública até haver enquadramento sanitário/legal e rotulagem definidos.'
+                      : 'Tente limpar a busca ou selecionar outra categoria ativa.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory('all');
+                      setPlantSubFilter('all');
+                      setSearchQuery('');
+                    }}
+                    className="bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 text-stone-900 dark:text-stone-100 font-bold text-xs px-4 py-2 rounded-xl cursor-pointer border border-stone-300 dark:border-stone-700"
+                  >
+                    Mostrar todos os ativos ({publicEvaluated.length})
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredPublicItems.map((item) => {
+                const categoryInfo = CATEGORY_META[item.category];
+                const CatIcon = categoryInfo.icon;
+                const isFav = favorites.includes(item.id);
+                const platformStyle = item.affiliatePlatform
+                  ? PLATFORM_STYLES[item.affiliatePlatform]
+                  : PLATFORM_STYLES.Outro;
+                const checkedDateBr = formatIsoDateBr(item.priceCheckedAt);
+                const verifiedDiscount = hasVerifiedDiscount(item);
+                const discountPercent =
+                  verifiedDiscount && item.originalPriceBrl && item.priceBrl
+                    ? Math.round(((item.originalPriceBrl - item.priceBrl) / item.originalPriceBrl) * 100)
+                    : 0;
+                const isExpanded = Boolean(expandedCardIds[item.id]);
+                const hasLongDesc = item.description.length > 140;
+                const isInternational = item.shippingOrigin === 'internacional';
+                const isRaizerDirect = isRaizerDirectItem(item);
+                const actionLabel = getPlatformActionLabel(item.affiliatePlatform);
+                const ecoAlert = getEcologicalRiskBadgeLabel(item.ecologicalRiskFlag);
+                const disclosureText = isRaizerDirect
+                  ? getRaizerDirectDisclosureText()
+                  : item.isAffiliate
+                  ? AFFILIATE_DISCLOSURE_TEXT
+                  : PARTNER_LINK_DISCLOSURE_TEXT;
+
+                return (
+                  <article
+                    key={item.id}
+                    className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between relative"
+                  >
+                    {/* Admin Quick Controls */}
+                    {isAdmin && (
+                      <div className="absolute top-3 right-12 z-20 flex items-center space-x-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditModal(item)}
+                          className="w-8 h-8 rounded-full bg-amber-400 text-emerald-950 flex items-center justify-center hover:bg-amber-300 shadow-md cursor-pointer"
+                          title="Editar produto (Admin)"
+                          aria-label={`Editar ${item.title}`}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        {onDeleteItem && (
+                          <button
+                            type="button"
+                            onClick={() => setPendingDeleteItem(item)}
+                            className="w-8 h-8 rounded-full bg-rose-600 text-white flex items-center justify-center hover:bg-rose-700 shadow-md cursor-pointer"
+                            title="Excluir produto (Admin)"
+                            aria-label={`Excluir ${item.title}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Imagem + Badges Factuais */}
+                    <div>
+                      <div className="relative h-48 bg-stone-100 dark:bg-stone-800 overflow-hidden border-b border-stone-200 dark:border-stone-800">
+                        <img
+                          src={item.imageUrl}
+                          alt={item.title}
+                          className="w-full h-full object-cover"
+                          referrerPolicy="no-referrer"
+                          onError={handleImageError}
+                        />
+
+                        <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 max-w-[78%]">
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-lg border flex items-center gap-1 ${categoryInfo.color}`}
+                          >
+                            <CatIcon className="w-3 h-3 shrink-0" />
+                            <span>{categoryInfo.label}</span>
+                          </span>
+                          {item.affiliatePlatform && (
+                            <span
+                              className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border ${platformStyle.badge}`}
+                            >
+                              {platformStyle.label}
+                            </span>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => toggleFavorite(item.id)}
+                          className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-white/95 text-stone-700 hover:text-rose-600 flex items-center justify-center shadow-xs cursor-pointer"
+                          title={isFav ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
+                          aria-label={isFav ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
+                        >
+                          <Heart className={`w-4 h-4 ${isFav ? 'fill-rose-500 text-rose-500' : ''}`} />
+                        </button>
+
+                        {verifiedDiscount && discountPercent > 0 && (
+                          <div className="absolute bottom-2 left-3">
+                            <span className="bg-rose-700 text-white text-[11px] font-bold px-2 py-0.5 rounded-md inline-flex items-center gap-1">
+                              <TrendingDown className="w-3 h-3" />
+                              <span>-{discountPercent}%</span>
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Corpo do Card */}
+                      <div className="p-4 space-y-3">
+                        {/* Preço + Data Obrigatória de Consulta */}
+                        <div className="space-y-1">
+                          {verifiedDiscount && item.originalPriceBrl && (
+                            <span className="text-xs text-stone-500 dark:text-stone-400 line-through block">
+                              Antes: R$ {item.originalPriceBrl.toFixed(2).replace('.', ',')} (em{' '}
+                              {formatIsoDateBr(item.originalPriceCheckedAt)})
+                            </span>
+                          )}
+                          <div className="flex items-baseline flex-wrap gap-x-1.5">
+                            <span className="text-xl font-black text-stone-950 dark:text-amber-200 font-serif">
+                              R$ {(item.priceBrl || 0).toFixed(2).replace('.', ',')}
+                            </span>
+                            {item.unit && (
+                              <span className="text-xs text-stone-600 dark:text-stone-400 font-medium">
+                                / {item.unit}
+                              </span>
+                            )}
+                          </div>
+                          {checkedDateBr ? (
+                            <p className="text-[11px] text-stone-700 dark:text-stone-300 font-medium flex items-start gap-1 leading-snug">
+                              <CalendarClock className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+                              <span>
+                                Preço consultado em <strong>{checkedDateBr}</strong> —{' '}
+                                {isRaizerDirect ? 'pode mudar no site da Raízer' : 'pode mudar na plataforma'}
+                              </span>
+                            </p>
+                          ) : (
+                            <p className="text-[11px] text-stone-600 dark:text-stone-400 font-medium leading-snug">
+                              Preço sujeito a alteração na plataforma de destino.
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Título completo + Nome científico (quando informado) */}
+                        <div className="space-y-0.5">
+                          <h3 className="font-bold text-stone-900 dark:text-stone-100 text-sm leading-snug break-words">
+                            <HighlightText text={item.title} highlight={searchQuery} />
+                          </h3>
+                          {item.scientificName && (
+                            <p className="text-xs italic text-stone-600 dark:text-stone-400 font-serif">
+                              <HighlightText text={item.scientificName} highlight={searchQuery} />
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Informações complementares da Flora / Catálogo (somente leitura) */}
+                        {(item.habit || item.floralResourceCatalogText || item.floweringCatalogText) && (
+                          <div className="bg-lime-50/70 dark:bg-emerald-950/40 border border-lime-200 dark:border-emerald-800/80 rounded-xl p-2.5 text-[11px] text-stone-800 dark:text-stone-200 space-y-1 leading-snug">
+                            {item.habit && (
+                              <div>
+                                <span className="font-bold text-emerald-950 dark:text-emerald-200">Porte:</span>{' '}
+                                {item.habit}
+                              </div>
+                            )}
+                            {item.floralResourceCatalogText && (
+                              <div>
+                                <span className="font-bold text-emerald-950 dark:text-emerald-200">Recurso floral:</span>{' '}
+                                {item.floralResourceCatalogText}
+                              </div>
+                            )}
+                            {item.floweringCatalogText && (
+                              <div>
+                                <span className="font-bold text-emerald-950 dark:text-emerald-200">Floração:</span>{' '}
+                                {item.floweringCatalogText}{' '}
+                                <span className="text-stone-500 dark:text-stone-400">(varia por região/clima)</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Alerta ecológico discreto (sem impedir a compra) */}
+                        {ecoAlert && (
+                          <div className={`border rounded-xl p-2 text-[11px] leading-snug space-y-0.5 ${ecoAlert.style}`}>
+                            <div className="font-bold flex items-start gap-1.5">
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              <span>{ecoAlert.label}</span>
+                            </div>
+                            {item.ecologicalRiskNote && (
+                              <p className="text-[11px] opacity-90">{item.ecologicalRiskNote}</p>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Descrição factual com "Ver mais" em vez de corte abrupto */}
+                        <div className="space-y-1">
+                          <p
+                            className={`text-xs text-stone-700 dark:text-stone-300 leading-relaxed break-words ${
+                              !isExpanded && hasLongDesc ? 'line-clamp-3' : ''
+                            }`}
+                          >
+                            {item.description}
+                          </p>
+                          {hasLongDesc && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedCardIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                              }
+                              className="inline-flex items-center gap-0.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 hover:underline cursor-pointer"
+                            >
+                              {isExpanded ? (
+                                <>
+                                  <span>Ver menos</span>
+                                  <ChevronUp className="w-3 h-3" />
+                                </>
+                              ) : (
+                                <>
+                                  <span>Ver mais</span>
+                                  <ChevronDown className="w-3 h-3" />
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Ressalva factual se item de apicultura Apis adaptado para ASF */}
+                        {item.isApisAdapted && (
+                          <div className="bg-amber-100 dark:bg-amber-950/70 text-amber-950 dark:text-amber-100 border border-amber-400 dark:border-amber-700 rounded-xl p-2.5 text-[11px] leading-snug space-y-0.5">
+                            <div className="font-bold flex items-center gap-1">
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                              <span>Item de apicultura (Apis) adaptado para ASF</span>
+                            </div>
+                            {item.apisAdaptationNote && <p>{item.apisAdaptationNote}</p>}
+                          </div>
+                        )}
+
+                        {/* Evidência de curadoria somente se registrada pelo admin */}
+                        {item.curationEvidence && (
+                          <div className="bg-emerald-50 dark:bg-emerald-950/50 text-emerald-950 dark:text-emerald-100 border border-emerald-300 dark:border-emerald-800 rounded-xl p-2 text-[11px] leading-snug">
+                            <strong>Nota de curadoria:</strong> {item.curationEvidence}
+                          </div>
+                        )}
+
+                        {/* Cupom verificável (apenas se preenchido) */}
+                        {item.discountCoupon && (
+                          <div className="bg-stone-100 dark:bg-stone-800 border border-dashed border-stone-400 dark:border-stone-600 p-2 rounded-xl flex items-center justify-between text-xs gap-2">
+                            <span className="font-semibold text-stone-900 dark:text-stone-100 text-[11px]">
+                              Cupom informado: <strong className="font-mono">{item.discountCoupon}</strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => copyToClipboard(item.discountCoupon!, item.id)}
+                              className="bg-amber-300 hover:bg-amber-400 text-stone-950 px-2 py-0.5 rounded-md font-bold text-[11px] flex items-center gap-1 cursor-pointer shrink-0"
+                            >
+                              {copiedCouponId === item.id ? (
+                                <>
+                                  <Check className="w-3 h-3" />
+                                  <span>Copiado</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" />
+                                  <span>Copiar</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+
+                        {/* Vendedor, Origem Única de Envio e Prazo Estimado (quando conhecido) */}
+                        <div className="bg-stone-50 dark:bg-stone-800/70 p-2.5 rounded-xl border border-stone-200 dark:border-stone-700 text-[11px] space-y-1.5 text-stone-800 dark:text-stone-200">
+                          {item.sellerName && (
+                            <div className="flex items-start gap-1.5">
+                              <Store className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400 shrink-0 mt-0.5" />
+                              <span className="break-words">
+                                Vendedor/Loja: <strong>{item.sellerName}</strong>
+                              </span>
+                            </div>
+                          )}
+
+                          {item.sellerCityState && (
+                            <div className="flex items-center gap-1.5 text-stone-600 dark:text-stone-300">
+                              <MapPin className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                              <span>{item.sellerCityState}</span>
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {item.shippingOrigin === 'nacional' && (
+                              <span className="inline-flex items-center gap-1 bg-emerald-100 dark:bg-emerald-950 text-emerald-950 dark:text-emerald-100 border border-emerald-300 dark:border-emerald-700 px-2 py-0.5 rounded-md font-bold">
+                                <Truck className="w-3 h-3" />
+                                <span>Envio Nacional</span>
+                              </span>
+                            )}
+                            {isInternational && (
+                              <span className="inline-flex items-center gap-1 bg-amber-100 dark:bg-amber-950 text-amber-950 dark:text-amber-100 border border-amber-400 dark:border-amber-700 px-2 py-0.5 rounded-md font-bold">
+                                <Globe className="w-3 h-3" />
+                                <span>Envio Internacional</span>
+                              </span>
+                            )}
+                            {item.estimatedDelivery && (
+                              <span className="text-stone-700 dark:text-stone-300 font-medium">
+                                Prazo estimado: {item.estimatedDelivery}
+                              </span>
+                            )}
+                          </div>
+
+                          {isRaizerDirect && (
+                            <p className="text-[11px] text-stone-600 dark:text-stone-400 leading-snug">
+                              Frete, prazo, estoque e pagamento são definidos diretamente no site da Raízer.
+                            </p>
+                          )}
+
+                          {isInternational && (
+                            <p className="text-[11px] text-amber-950 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 rounded-lg px-2 py-1.5 leading-snug">
+                              Compra internacional: prazo de entrega mais longo e sujeito a impostos/taxas de importação conforme regras vigentes.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Divulgação transparente visível ANTES do clique + Botões */}
+                    <div className="p-4 pt-0 space-y-2.5">
+                      <p className="text-[11px] text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700 rounded-xl px-2.5 py-2 leading-snug">
+                        {disclosureText}
+                      </p>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setViewingItem(item)}
+                          className="px-3.5 py-2.5 bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-900 dark:text-stone-100 font-bold rounded-xl text-xs transition-colors cursor-pointer border border-stone-200 dark:border-stone-700"
+                        >
+                          Detalhes
+                        </button>
+
+                        {item.affiliateUrl && (
+                          <a
+                            href={item.affiliateUrl}
+                            target="_blank"
+                            rel="noopener noreferrer sponsored"
+                            className={`flex-1 ${platformStyle.btn} font-extrabold py-2.5 px-3 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 text-center`}
+                          >
+                            <span>{actionLabel}</span>
+                            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Faixa Seja Parceiro — ao fim da vitrine, sem competir com os produtos */}
+          <section
+            aria-label="Seja Parceiro na vitrine do MelichefApp"
+            className="bg-emerald-50 dark:bg-emerald-950/40 rounded-3xl p-5 sm:p-6 border border-emerald-200 dark:border-emerald-800/80 shadow-xs"
+          >
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1.5 max-w-2xl">
+                <p className="text-sm sm:text-base font-extrabold text-emerald-950 dark:text-emerald-100 font-serif leading-snug">
+                  {PARTNER_SUPPORT_HEADLINE}
+                </p>
+                <p className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
+                  {PARTNER_SUPPORT_DETAILS}
+                </p>
+              </div>
+
+              <a
+                href={PARTNER_WHATSAPP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={PARTNER_CTA_ARIA_LABEL}
+                className="inline-flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm px-5 py-3 min-h-[44px] rounded-xl shadow-xs transition-colors shrink-0 cursor-pointer"
+              >
+                <PartnerWhatsAppIcon className="w-4 h-4 shrink-0" />
+                <span>{PARTNER_CTA_LABEL}</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-90" aria-hidden="true" />
+              </a>
+            </div>
+          </section>
+
+          {/* Seção Dedicada de Transparência, Links de Parceiros e Curadoria */}
+          <section
+            id="transparencia-afiliados"
+            className="bg-white dark:bg-stone-900 rounded-3xl p-5 sm:p-6 border border-stone-200 dark:border-stone-800 shadow-xs space-y-3"
+          >
+            <div className="flex items-center gap-2 text-stone-900 dark:text-stone-100 font-extrabold text-sm font-serif">
+              <Info className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+              <h2>Transparência, Links de Parceiros e Curadoria</h2>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
+              <div className="bg-emerald-50/70 dark:bg-emerald-950/40 p-3.5 rounded-2xl border border-emerald-200 dark:border-emerald-800 space-y-1">
+                <h3 className="font-bold text-stone-900 dark:text-stone-100">
+                  Plantas e Sementes — Raízer Plantas para Abelhas
+                </h3>
+                <p>
+                  Os itens de Plantas e Sementes direcionam para a página do produto no site da <strong>Raízer Plantas para Abelhas</strong> (link de parceiro/afiliado). A compra é concluída diretamente no site do vendedor.
+                </p>
+              </div>
+
+              <div className="bg-stone-50 dark:bg-stone-800/60 p-3.5 rounded-2xl border border-stone-200 dark:border-stone-700 space-y-1">
+                <h3 className="font-bold text-stone-900 dark:text-stone-100">
+                  Plataformas externas
+                </h3>
+                <p>
+                  Equipamentos, insumos, livros e acessórios direcionam para plataformas externas (como Shopee, Mercado Livre, Amazon, Temu e AliExpress) por meio de link de parceiro/afiliado. A compra é finalizada diretamente na plataforma de destino.
+                </p>
+              </div>
+
+              <div className="bg-stone-50 dark:bg-stone-800/60 p-3.5 rounded-2xl border border-stone-200 dark:border-stone-700 space-y-1">
+                <h3 className="font-bold text-stone-900 dark:text-stone-100">Preços, estoque, frete, prazos e pagamento</h3>
+                <p>
+                  Cada produto publicado exibe o preço registrado na data da consulta informada. Como a compra é concluída diretamente no site da Raízer ou na loja externa, o <strong>preço final, estoque, frete, prazo de entrega e condições de pagamento</strong> são sempre definidos pelo vendedor no momento da compra.
+                </p>
+              </div>
+
+              <div className="bg-stone-50 dark:bg-stone-800/60 p-3.5 rounded-2xl border border-stone-200 dark:border-stone-700 space-y-1">
+                <h3 className="font-bold text-stone-900 dark:text-stone-100">Critério de curadoria e categorias suspensas</h3>
+                <p>
+                  Não exibimos avaliações fictícias, selos de teste sem evidência ou alegações medicinais. Alertas ecológicos (espécies exóticas/invasoras ou risco tóxico) são exibidos de forma informativa. A vitrine não intermedia venda de enxames/matrizes, mel/derivados ou serviços de resgate nesta etapa.
+                </p>
+              </div>
+            </div>
+
+            {/* Chamada discreta para novos parceiros na seção de transparência/curadoria */}
+            <div className="pt-2 border-t border-stone-200 dark:border-stone-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed max-w-2xl">
+                <span className="font-bold text-stone-900 dark:text-stone-100">
+                  Parcerias para a vitrine:{' '}
+                </span>
+                {PARTNER_SUPPORT_HEADLINE} O contato é pelo WhatsApp (pediremos nome, cidade/UF, produtos e links/loja), sujeito à avaliação da administração.
+              </div>
+              <a
+                href={PARTNER_WHATSAPP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={PARTNER_CTA_ARIA_LABEL}
+                className="inline-flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2.5 min-h-[44px] rounded-xl transition-colors shrink-0 cursor-pointer"
+              >
+                <PartnerWhatsAppIcon className="w-4 h-4 shrink-0" />
+                <span>{PARTNER_CTA_LABEL}</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-90" aria-hidden="true" />
+              </a>
+            </div>
+          </section>
+        </>
       )}
 
-      {/* Customer Trust Footer Note */}
-      <div className="bg-stone-100/80 rounded-3xl p-5 border border-stone-200 text-center space-y-2 max-w-2xl mx-auto mt-8">
-        <div className="inline-flex items-center space-x-2 text-stone-700 font-bold text-xs">
-          <ShieldCheck className="w-4 h-4 text-emerald-700" />
-          <span>Transparência & Apoio à Comunidade MeliApp</span>
-        </div>
-        <p className="text-[11px] text-stone-500 leading-relaxed">
-          Comprando através dos links e cupons desta vitrine oficial, você garante descontos exclusivos e apoia diretamente a manutenção dos servidores, inteligência artificial e novas ferramentas para os meliponicultores.
-        </p>
-        {isAdmin && (
-          <div className="pt-1">
-            <span className="text-[11px] text-amber-800 font-bold flex items-center justify-center space-x-1">
-              <Key className="w-3 h-3 text-amber-600" />
-              <span>Conectado como Administrador ({currentUser?.email})</span>
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Item Detail Modal */}
+      {/* Modal de Detalhes do Produto */}
       {viewingItem && (
-        <div 
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-150"
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
           onClick={() => setViewingItem(null)}
           role="dialog"
           aria-modal="true"
         >
-          <div 
-            className="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-stone-200 overflow-hidden my-auto animate-in zoom-in-95 duration-150"
+          <div
+            className="bg-white dark:bg-stone-900 rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-stone-200 dark:border-stone-800 overflow-hidden my-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            
-            {/* Pinned Modal Header */}
-            <div className="flex items-center justify-between border-b border-stone-100 p-4 sm:p-5 bg-stone-50/90 flex-shrink-0">
-              <div className="flex items-center space-x-2.5 min-w-0 pr-2">
-                <span className={`p-2 rounded-xl border flex-shrink-0 ${CATEGORY_LABELS[viewingItem.category]?.color || 'bg-emerald-100 text-emerald-900 border-emerald-300'}`}>
-                  <ShoppingBag className="w-5 h-5" />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center space-x-2">
-                    <span className="text-[10px] uppercase font-bold text-stone-400">Curadoria MeliApp</span>
-                    {viewingItem.isAffiliate && (
-                      <span className="bg-orange-100 text-orange-900 border border-orange-300 text-[10px] font-bold px-2 py-0.2 rounded-md">
-                        {viewingItem.affiliatePlatform} Oficial
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="font-extrabold text-stone-900 text-base sm:text-lg font-serif leading-tight truncate">
-                    {viewingItem.title}
-                  </h3>
+            {/* Header sem truncar título */}
+            <div className="flex items-start justify-between gap-3 border-b border-stone-200 dark:border-stone-800 p-4 sm:p-5 bg-stone-50 dark:bg-stone-900 shrink-0">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${
+                      CATEGORY_META[viewingItem.category]?.color || 'bg-stone-100 text-stone-900 border-stone-300'
+                    }`}
+                  >
+                    {CATEGORY_META[viewingItem.category]?.label || viewingItem.category}
+                  </span>
+                  {viewingItem.affiliatePlatform && (
+                    <span
+                      className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${
+                        PLATFORM_STYLES[viewingItem.affiliatePlatform]?.badge || 'bg-stone-100 text-stone-900 border-stone-300'
+                      }`}
+                    >
+                      {PLATFORM_STYLES[viewingItem.affiliatePlatform]?.label || viewingItem.affiliatePlatform}
+                    </span>
+                  )}
                 </div>
+                <h3 className="font-extrabold text-stone-900 dark:text-stone-100 text-base sm:text-lg font-serif leading-snug break-words">
+                  {viewingItem.title}
+                </h3>
+                {viewingItem.scientificName && (
+                  <p className="text-xs italic text-stone-600 dark:text-stone-400 font-serif">
+                    {viewingItem.scientificName}
+                  </p>
+                )}
               </div>
+
               <button
                 type="button"
                 onClick={() => setViewingItem(null)}
-                className="p-2 text-stone-400 hover:text-stone-700 hover:bg-stone-200/80 rounded-xl transition-colors cursor-pointer flex-shrink-0"
-                title="Fechar (Esc)"
+                className="p-2 text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200 dark:hover:bg-stone-800 rounded-xl cursor-pointer shrink-0"
+                aria-label="Fechar detalhes"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Scrollable Modal Content */}
-            <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4">
-
-              {/* Modal Image */}
-              <div className="relative h-56 sm:h-64 rounded-2xl overflow-hidden border border-stone-200 shadow-inner bg-stone-100">
+            {/* Conteúdo do Modal */}
+            <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4 text-xs">
+              <div className="relative h-56 sm:h-64 rounded-2xl overflow-hidden border border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800">
                 <img
                   src={viewingItem.imageUrl}
                   alt={viewingItem.title}
@@ -1400,138 +1719,224 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                   referrerPolicy="no-referrer"
                   onError={handleImageError}
                 />
-                <div className="absolute bottom-3 left-3 bg-emerald-950/90 text-amber-300 font-extrabold text-xs px-3 py-1 rounded-xl backdrop-blur-xs border border-amber-400/30">
-                  {viewingItem.condition}
-                </div>
               </div>
 
-              {/* Price & Seller Info */}
-              <div className="bg-amber-50/60 p-4 rounded-2xl border border-amber-200/80 flex items-center justify-between">
-                <div>
-                  {viewingItem.originalPriceBrl && (
-                    <span className="text-stone-400 text-xs line-through block">
-                      De R$ {viewingItem.originalPriceBrl.toFixed(2).replace('.', ',')}
+              {/* Preço + Data de consulta + Vendedor */}
+              <div className="bg-amber-50 dark:bg-stone-800/80 p-4 rounded-2xl border border-amber-200 dark:border-stone-700 space-y-2">
+                {hasVerifiedDiscount(viewingItem) && viewingItem.originalPriceBrl && (
+                  <span className="text-xs text-stone-500 dark:text-stone-400 line-through block">
+                    Antes: R$ {viewingItem.originalPriceBrl.toFixed(2).replace('.', ',')} (em{' '}
+                    {formatIsoDateBr(viewingItem.originalPriceCheckedAt)})
+                  </span>
+                )}
+                <div className="flex items-baseline flex-wrap gap-2">
+                  <span className="text-2xl font-black text-stone-950 dark:text-amber-200 font-serif">
+                    {typeof viewingItem.priceBrl === 'number' && viewingItem.priceBrl > 0
+                      ? `R$ ${viewingItem.priceBrl.toFixed(2).replace('.', ',')}`
+                      : 'Preço pendente de consulta'}
+                  </span>
+                  {viewingItem.unit && (
+                    <span className="text-xs text-stone-600 dark:text-stone-400 font-medium">
+                      / {viewingItem.unit}
                     </span>
                   )}
-                  <span className="text-2xl font-black text-amber-950 font-serif">
-                    R$ {viewingItem.priceBrl.toFixed(2).replace('.', ',')}
-                  </span>
-                  {viewingItem.unit && <span className="text-xs text-stone-600 font-medium ml-1">/{viewingItem.unit}</span>}
                 </div>
 
-                <div className="text-right space-y-1">
-                  <span className="bg-emerald-100 text-emerald-900 font-bold text-xs px-2.5 py-1 rounded-lg inline-flex items-center space-x-1 border border-emerald-300">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
-                    <span>{viewingItem.sellerName}</span>
-                  </span>
-                  <span className="text-[11px] text-stone-500 block">📍 {viewingItem.sellerCityState}</span>
+                {formatIsoDateBr(viewingItem.priceCheckedAt) ? (
+                  <p className="text-xs text-stone-800 dark:text-stone-200 font-medium flex items-center gap-1.5">
+                    <CalendarClock className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                    <span>
+                      Preço consultado em <strong>{formatIsoDateBr(viewingItem.priceCheckedAt)}</strong> —{' '}
+                      {isRaizerDirectItem(viewingItem)
+                        ? 'pode mudar no site da Raízer'
+                        : 'pode mudar na plataforma'}
+                    </span>
+                  </p>
+                ) : (
+                  <p className="text-xs text-stone-600 dark:text-stone-400 font-medium">
+                    Preço sujeito a alteração na plataforma de destino.
+                  </p>
+                )}
+
+                <div className="pt-2 border-t border-amber-200/70 dark:border-stone-700 flex flex-wrap gap-x-4 gap-y-1 text-stone-700 dark:text-stone-300">
+                  {viewingItem.sellerName && (
+                    <span>
+                      Vendedor/Loja: <strong className="text-stone-900 dark:text-stone-100">{viewingItem.sellerName}</strong>
+                    </span>
+                  )}
+                  {viewingItem.sellerCityState && <span>Localidade: {viewingItem.sellerCityState}</span>}
+                  {viewingItem.shippingOrigin && (
+                    <span>
+                      Envio:{' '}
+                      <strong className="text-stone-900 dark:text-stone-100">
+                        {viewingItem.shippingOrigin === 'nacional' ? 'Nacional' : 'Internacional'}
+                      </strong>
+                    </span>
+                  )}
+                  {viewingItem.estimatedDelivery && (
+                    <span>Prazo estimado: {viewingItem.estimatedDelivery}</span>
+                  )}
                 </div>
+
+                {isRaizerDirectItem(viewingItem) && (
+                  <p className="text-[11px] text-stone-600 dark:text-stone-400 pt-1">
+                    Frete, prazo de entrega, disponibilidade em estoque e pagamento são definidos pela Raízer no site de destino.
+                  </p>
+                )}
               </div>
 
-              {/* Coupon Code in Modal if present */}
-              {viewingItem.discountCoupon && (
-                <div className="bg-amber-100/70 border-2 border-dashed border-amber-400 p-3 rounded-2xl flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold text-amber-900 uppercase">Cupom de Desconto Exclusivo</span>
-                    <div className="text-base font-black text-emerald-950 font-mono">
-                      {viewingItem.discountCoupon}
+              {/* Dados complementares da Flora / Catálogo Raízer */}
+              {(viewingItem.habit || viewingItem.floralResourceCatalogText || viewingItem.floweringCatalogText) && (
+                <div className="bg-lime-50/70 dark:bg-emerald-950/40 border border-lime-200 dark:border-emerald-800 rounded-2xl p-3.5 space-y-1.5 text-stone-800 dark:text-stone-200 leading-relaxed">
+                  <h4 className="font-bold text-emerald-950 dark:text-emerald-200 uppercase tracking-wider text-[11px]">
+                    Informações Botânicas Complementares (Catálogo Raízer)
+                  </h4>
+                  {viewingItem.habit && (
+                    <p>
+                      <strong>Porte / Hábito:</strong> {viewingItem.habit}
+                    </p>
+                  )}
+                  {viewingItem.floralResourceCatalogText && (
+                    <p>
+                      <strong>Recurso floral para abelhas:</strong> {viewingItem.floralResourceCatalogText}
+                    </p>
+                  )}
+                  {viewingItem.floweringCatalogText && (
+                    <p>
+                      <strong>Floração informada no catálogo:</strong> {viewingItem.floweringCatalogText}{' '}
+                      <span className="text-stone-600 dark:text-stone-400">(sujeita a variações conforme clima e região)</span>
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Alerta ecológico discreto no modal (sem impedir a compra) */}
+              {(() => {
+                const modalEcoAlert = getEcologicalRiskBadgeLabel(viewingItem.ecologicalRiskFlag);
+                if (!modalEcoAlert) return null;
+                return (
+                  <div className={`border rounded-2xl p-3.5 leading-relaxed flex items-start gap-2 ${modalEcoAlert.style}`}>
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <div className="font-bold">{modalEcoAlert.label}</div>
+                      {viewingItem.ecologicalRiskNote && <p>{viewingItem.ecologicalRiskNote}</p>}
                     </div>
+                  </div>
+                );
+              })()}
+
+              {/* Aviso de compra internacional */}
+              {viewingItem.shippingOrigin === 'internacional' && (
+                <div className="bg-amber-100 dark:bg-amber-950/70 text-amber-950 dark:text-amber-100 border border-amber-400 dark:border-amber-700 rounded-2xl p-3.5 leading-relaxed flex items-start gap-2">
+                  <Globe className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div>
+                    <strong>Aviso de envio internacional:</strong> pedidos internacionais costumam ter prazo de entrega mais longo e podem estar sujeitos a impostos ou taxas de importação conforme regras vigentes na plataforma e na alfândega.
+                  </div>
+                </div>
+              )}
+
+              {/* Ressalva Apis adaptado */}
+              {viewingItem.isApisAdapted && (
+                <div className="bg-amber-100 dark:bg-amber-950/70 text-amber-950 dark:text-amber-100 border border-amber-400 dark:border-amber-700 rounded-2xl p-3.5 leading-relaxed flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div>
+                    <strong>Equipamento de apicultura (Apis) adaptado para abelhas sem ferrão:</strong>{' '}
+                    {viewingItem.apisAdaptationNote ||
+                      'Este item foi originalmente projetado para apicultura (Apis mellifera) e exige avaliação/adaptação antes do uso em colônias de abelhas sem ferrão.'}
+                  </div>
+                </div>
+              )}
+
+              {/* Evidência de curadoria registrada pelo admin */}
+              {viewingItem.curationEvidence && (
+                <div className="bg-emerald-50 dark:bg-emerald-950/50 text-emerald-950 dark:text-emerald-100 border border-emerald-300 dark:border-emerald-700 rounded-2xl p-3.5 leading-relaxed">
+                  <strong>Nota de curadoria registrada:</strong> {viewingItem.curationEvidence}
+                </div>
+              )}
+
+              {/* Cupom se existir */}
+              {viewingItem.discountCoupon && (
+                <div className="bg-stone-100 dark:bg-stone-800 border border-dashed border-stone-400 dark:border-stone-600 p-3 rounded-2xl flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[11px] font-bold text-stone-600 dark:text-stone-400 block">
+                      Cupom informado (sujeito às regras da plataforma)
+                    </span>
+                    <span className="text-sm font-black text-stone-950 dark:text-stone-100 font-mono">
+                      {viewingItem.discountCoupon}
+                    </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => copyToClipboard(viewingItem.discountCoupon!, viewingItem.id)}
-                    className="bg-amber-400 hover:bg-amber-300 text-emerald-950 px-3 py-1.5 rounded-xl font-bold text-xs flex items-center space-x-1.5 shadow-xs cursor-pointer"
+                    className="bg-amber-300 hover:bg-amber-400 text-stone-950 px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 cursor-pointer"
                   >
-                    {copiedCouponId === viewingItem.id ? (
-                      <>
-                        <Check className="w-4 h-4 text-emerald-900" />
-                        <span>Cupom Copiado!</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-4 h-4" />
-                        <span>Copiar Cupom</span>
-                      </>
-                    )}
+                    {copiedCouponId === viewingItem.id ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                    <span>{copiedCouponId === viewingItem.id ? 'Copiado' : 'Copiar'}</span>
                   </button>
                 </div>
               )}
 
-              {/* Description */}
-              <div className="space-y-1">
-                <h4 className="font-bold text-stone-800 text-xs uppercase tracking-wider">Descrição Detalhada:</h4>
-                <p className="text-stone-700 text-xs leading-relaxed bg-stone-50 p-3.5 rounded-2xl border border-stone-200 whitespace-pre-line">
+              {/* Descrição completa */}
+              <div className="space-y-1.5">
+                <h4 className="font-bold text-stone-900 dark:text-stone-100 uppercase tracking-wider text-[11px]">
+                  Descrição
+                </h4>
+                <p className="text-stone-700 dark:text-stone-200 leading-relaxed bg-stone-50 dark:bg-stone-800/70 p-3.5 rounded-2xl border border-stone-200 dark:border-stone-700 whitespace-pre-line break-words">
                   {viewingItem.description}
                 </p>
               </div>
+            </div>
 
-              {/* Delivery & Options */}
-              <div className="space-y-1 text-xs">
-                <h4 className="font-bold text-stone-800 text-xs uppercase tracking-wider">Formas de Envio / Disponibilidade:</h4>
-                <div className="flex flex-wrap gap-2">
-                  {viewingItem.deliveryOptions.map((opt, idx) => (
-                    <span
-                      key={idx}
-                      className="bg-emerald-50 text-emerald-900 border border-emerald-200 font-bold px-3 py-1 rounded-xl text-xs flex items-center space-x-1"
-                    >
-                      <Truck className="w-3.5 h-3.5 text-emerald-700" />
-                      <span>{opt}</span>
-                    </span>
-                  ))}
-                </div>
+            {/* Rodapé do Modal com aviso neutro de link de parceiro/afiliado */}
+            <div className="p-4 sm:p-5 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 space-y-2.5 shrink-0">
+              <p className="text-[11px] text-stone-700 dark:text-stone-300 leading-snug">
+                {PUBLIC_PARTNER_LINK_NOTICE}
+              </p>
+
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setViewingItem(null)}
+                  className="bg-stone-200 dark:bg-stone-800 hover:bg-stone-300 text-stone-900 dark:text-stone-100 font-bold py-2.5 px-4 rounded-xl text-xs cursor-pointer"
+                >
+                  Voltar
+                </button>
+
+                {viewingItem.affiliateUrl && (
+                  <a
+                    href={viewingItem.affiliateUrl}
+                    target="_blank"
+                    rel="noopener noreferrer sponsored"
+                    className={`flex-1 ${
+                      (viewingItem.affiliatePlatform
+                        ? PLATFORM_STYLES[viewingItem.affiliatePlatform]?.btn
+                        : PLATFORM_STYLES.Outro.btn)
+                    } font-extrabold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 text-center`}
+                  >
+                    <span>{getPlatformActionLabel(viewingItem.affiliatePlatform)}</span>
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                )}
               </div>
-
             </div>
-
-            {/* Pinned Modal Footer */}
-            <div className="p-4 sm:p-5 border-t border-stone-100 bg-stone-50/90 flex items-center justify-between gap-3 flex-shrink-0">
-              <button
-                type="button"
-                onClick={() => setViewingItem(null)}
-                className="bg-stone-200/80 hover:bg-stone-300 text-stone-700 font-bold py-2.5 px-4 rounded-xl text-xs transition-colors cursor-pointer"
-              >
-                Voltar à Vitrine
-              </button>
-
-              {viewingItem.isAffiliate && viewingItem.affiliateUrl ? (
-                <a
-                  href={viewingItem.affiliateUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 bg-amber-500 hover:bg-amber-400 text-emerald-950 font-extrabold py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center space-x-2 shadow-md text-center"
-                >
-                  <span>Comprar com Desconto na {viewingItem.affiliatePlatform || 'Loja Parceira'}</span>
-                  <ExternalLink className="w-4 h-4" />
-                </a>
-              ) : viewingItem.sellerPhoneWhatsapp ? (
-                <a
-                  href={getWhatsappUrl(viewingItem.sellerPhoneWhatsapp, viewingItem.title)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center space-x-2 shadow-md text-center"
-                >
-                  <MessageCircle className="w-4 h-4 text-amber-300" />
-                  <span>Entrar em Contato via WhatsApp</span>
-                </a>
-              ) : null}
-            </div>
-
           </div>
         </div>
       )}
 
-      {/* Affiliate Guide Modal & Helper Tool */}
-      <AffiliateGuideModal
-        isOpen={isAffiliateGuideOpen}
-        onClose={() => setIsAffiliateGuideOpen(false)}
-        onSelectTemplateToPublish={handleSelectTemplateToPublish}
-        onSelectSavedLinkToPublish={handleSelectSavedLinkToPublish}
-      />
+      {/* Guia de Afiliados (Admin Only) */}
+      {isAdmin && (
+        <AffiliateGuideModal
+          isOpen={isAffiliateGuideOpen}
+          onClose={() => setIsAffiliateGuideOpen(false)}
+          onSelectTemplateToPublish={handleSelectTemplateToPublish}
+          onSelectSavedLinkToPublish={handleSelectSavedLinkToPublish}
+        />
+      )}
 
-      {/* Modal New Announcement / Post Item (For Admin Only) */}
-      {isModalOpen && (
-        <div 
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-150"
+      {/* Modal de Cadastro / Edição de Produto (Admin Only) */}
+      {isModalOpen && isAdmin && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
           onClick={() => {
             setIsModalOpen(false);
             setEditingItem(null);
@@ -1539,27 +1944,18 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
           role="dialog"
           aria-modal="true"
         >
-          <div 
-            className="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-stone-200 overflow-hidden my-auto animate-in zoom-in-95 duration-150"
+          <div
+            className="bg-white dark:bg-stone-900 rounded-3xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-stone-200 dark:border-stone-800 overflow-hidden my-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            
-            {/* Pinned Header */}
-            <div className="flex items-center justify-between border-b border-stone-100 p-4 sm:p-5 bg-stone-50/90 flex-shrink-0">
-              <div className="flex items-center space-x-2.5 min-w-0 pr-2">
-                <span className="p-2 rounded-xl bg-amber-100 text-amber-900 border border-amber-300 flex-shrink-0">
-                  {editingItem ? <Pencil className="w-5 h-5 text-amber-700" /> : <Plus className="w-5 h-5" />}
-                </span>
-                <div className="min-w-0">
-                  <h3 className="font-extrabold text-stone-900 text-base font-serif truncate">
-                    {editingItem ? 'Editar Produto na Vitrine' : 'Cadastrar Produto na Vitrine Oficial'}
-                  </h3>
-                  <p className="text-xs text-stone-500 truncate">
-                    {editingItem
-                      ? 'Atualize informações, preços, cupons de desconto ou links'
-                      : 'Adicione novos produtos ou links de afiliado com sua tag de comissão'}
-                  </p>
-                </div>
+            <div className="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 p-4 sm:p-5 bg-stone-50 dark:bg-stone-900 shrink-0">
+              <div className="min-w-0 pr-2">
+                <h3 className="font-extrabold text-stone-900 dark:text-stone-100 text-base font-serif">
+                  {editingItem ? 'Revisar / Editar Produto (Admin)' : 'Cadastrar Produto na Vitrine (Admin)'}
+                </h3>
+                <p className="text-xs text-stone-600 dark:text-stone-400">
+                  Apenas produtos com URL válida, preço consultado e data de consulta podem ficar ativos na vitrine pública.
+                </p>
               </div>
               <button
                 type="button"
@@ -1567,271 +1963,392 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                   setIsModalOpen(false);
                   setEditingItem(null);
                 }}
-                className="p-2 text-stone-400 hover:text-stone-700 hover:bg-stone-200/80 rounded-xl transition-colors cursor-pointer flex-shrink-0"
-                title="Fechar (Esc)"
+                className="p-2 text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 rounded-xl cursor-pointer"
+                aria-label="Fechar formulário"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Scrollable Form Body */}
             <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 text-xs">
-              
-              {/* Type Selector (Affiliate vs Direct) */}
-              <div className="grid grid-cols-2 gap-2 bg-stone-100 p-1 rounded-2xl border border-stone-200">
-                <button
-                  type="button"
-                  onClick={() => setIsAffiliatePost(true)}
-                  className={`py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center space-x-1.5 cursor-pointer ${
-                    isAffiliatePost
-                      ? 'bg-amber-400 text-emerald-950 shadow-xs border border-amber-500'
-                      : 'text-stone-600 hover:text-stone-900'
-                  }`}
-                >
-                  <BadgePercent className="w-3.5 h-3.5 text-emerald-950" />
-                  <span>Link de Afiliado (E-commerce)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsAffiliatePost(false)}
-                  className={`py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center space-x-1.5 cursor-pointer ${
-                    !isAffiliatePost
-                      ? 'bg-emerald-900 text-amber-300 shadow-xs'
-                      : 'text-stone-600 hover:text-stone-900'
-                  }`}
-                >
-                  <Store className="w-3.5 h-3.5 text-amber-300" />
-                  <span>Venda Direta / Própria</span>
-                </button>
-              </div>
-
-              {/* If Affiliate Post */}
-              {isAffiliatePost && (
-                <div className="bg-orange-50/80 p-3.5 rounded-2xl border border-orange-200 space-y-2.5">
-                  <label className="block font-bold text-orange-950">Selecione a Plataforma Parceira:</label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                    {(['Shopee', 'AliExpress', 'Temu', 'TikTok Shop', 'Amazon', 'Mercado Livre', 'Raizer'] as AffiliatePlatform[]).map((plat) => (
-                      <button
-                        type="button"
-                        key={plat}
-                        onClick={() => setFormData({ ...formData, affiliatePlatform: plat })}
-                        className={`p-2 rounded-xl font-bold text-[11px] border transition-all text-center cursor-pointer ${
-                          formData.affiliatePlatform === plat
-                            ? `${PLATFORM_COLORS[plat].bg} text-white border-black shadow-xs font-black`
-                            : 'bg-white text-stone-700 border-stone-200 hover:bg-orange-100'
-                        }`}
-                      >
-                        {plat === 'Raizer' ? '🌱 Raizer (Plantas)' : plat}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Help Assistant Banner Inside Form */}
-                  <div className="bg-amber-100/90 p-2.5 rounded-xl border border-amber-300/80 flex items-center justify-between gap-2">
-                    <div className="flex items-center space-x-1.5 text-[11px] text-amber-950 font-bold">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-700 flex-shrink-0" />
-                      <span>Ajuda para pegar seu link na {formData.affiliatePlatform} ou ver modelos prontos?</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setIsAffiliateGuideOpen(true)}
-                      className="bg-amber-500 hover:bg-amber-400 text-emerald-950 px-2.5 py-1 rounded-lg font-black text-[10px] whitespace-nowrap shadow-xs transition-colors cursor-pointer"
-                    >
-                      Abrir Guia & Modelos
-                    </button>
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-stone-800 mb-1">Link de Afiliado do Produto (URL com sua tag) *</label>
-                    <input
-                      type="url"
-                      required
-                      placeholder="https://s.shopee.com.br/xyz ou https://pt.aliexpress.com/..."
-                      value={formData.affiliateUrl}
-                      onChange={(e) => setFormData({ ...formData, affiliateUrl: e.target.value })}
-                      className="w-full border border-orange-300 rounded-xl p-2.5 text-xs text-stone-800 focus:ring-2 focus:ring-orange-500 bg-white font-mono"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-stone-800 mb-1">Cupom Promocional (Opcional)</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: SHOPEE20OFF"
-                      value={formData.discountCoupon}
-                      onChange={(e) => setFormData({ ...formData, discountCoupon: e.target.value })}
-                      className="w-full border border-orange-300 rounded-xl p-2 text-xs text-stone-800 focus:ring-2 focus:ring-orange-500 bg-white font-mono"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Title & Category */}
-              <div>
-                <label className="block font-semibold text-stone-800 mb-1">Título do Produto / Anúncio *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: Kit 10 Mudas de Ora-pro-nóbis Sem Espinhos Enraizadas"
-                  value={formData.title}
-                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  className="w-full border border-stone-300 rounded-xl p-2.5 text-xs text-stone-800 focus:ring-2 focus:ring-amber-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+              {/* Status e Tipo de Link */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-stone-50 dark:bg-stone-800/60 p-3.5 rounded-2xl border border-stone-200 dark:border-stone-700">
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">Categoria *</label>
+                  <label className="block font-bold text-stone-800 dark:text-stone-200 mb-1">Status de Publicação *</label>
                   <select
-                    value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value as MarketplaceCategory })}
-                    className="w-full border border-stone-300 rounded-xl p-2.5 text-xs text-stone-800 focus:ring-2 focus:ring-amber-500 bg-white"
+                    value={formData.status}
+                    onChange={(e) => setFormData({ ...formData, status: e.target.value as MarketplaceProductStatus })}
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2.5 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 font-semibold"
                   >
-                    {(Object.keys(CATEGORY_LABELS) as MarketplaceCategory[]).map((catKey) => (
-                      <option key={catKey} value={catKey}>
-                        {CATEGORY_LABELS[catKey].label}
+                    <option value="rascunho">Rascunho (não público)</option>
+                    <option value="ativo">Ativo (visível na vitrine pública)</option>
+                    <option value="oculto">Oculto (arquivado)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-stone-800 dark:text-stone-200 mb-1">Tipo de Link</label>
+                  <select
+                    value={formData.linkType}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        linkType: e.target.value as ProductFormState['linkType'],
+                      })
+                    }
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2.5 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 font-semibold"
+                  >
+                    <option value="direct_commission">
+                      Link Direto ao Vendedor — Comissão por Acordo (ex.: Raízer)
+                    </option>
+                    <option value="affiliate">Link de Afiliado em Plataforma (ex.: Shopee/Amazon)</option>
+                    <option value="partner">Link Externo Parceiro (sem comissão)</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Plataforma + URL */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-stone-800 dark:text-stone-200 mb-1">Plataforma / Vendedor *</label>
+                  <select
+                    value={formData.affiliatePlatform}
+                    onChange={(e) => {
+                      const plat = e.target.value as AffiliatePlatform;
+                      setFormData({
+                        ...formData,
+                        affiliatePlatform: plat,
+                        linkType: plat === 'Raizer' ? 'direct_commission' : formData.linkType,
+                        shippingOrigin:
+                          plat === 'Temu' || plat === 'AliExpress'
+                            ? 'internacional'
+                            : plat === 'Raizer' || plat === 'Mercado Livre'
+                            ? 'nacional'
+                            : formData.shippingOrigin,
+                      });
+                    }}
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2.5 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 font-semibold"
+                  >
+                    {(['Shopee', 'Mercado Livre', 'Amazon', 'Temu', 'AliExpress', 'TikTok Shop', 'Raizer', 'Outro'] as AffiliatePlatform[]).map((p) => (
+                      <option key={p} value={p}>
+                        {p}
                       </option>
                     ))}
                   </select>
                 </div>
 
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-stone-800 dark:text-stone-200 mb-1">
+                    URL de Afiliado / Produto (https://...)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="url"
+                    placeholder="https://s.shopee.com.br/..."
+                    value={formData.affiliateUrl}
+                    onChange={(e) => setFormData({ ...formData, affiliateUrl: e.target.value })}
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2.5 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 font-mono"
+                  />
+                  {formData.affiliateUrl && !isValidProductUrl(formData.affiliateUrl) && (
+                    <p className="text-[11px] text-amber-800 dark:text-amber-300 font-semibold mt-1">
+                      Aviso: URL parece incompleta ou de busca genérica. Você ainda pode salvar normalmente e corrigir manualmente quando quiser.
+                    </p>
+                  )}
+                  {(formData.affiliatePlatform === 'Shopee' || formData.affiliatePlatform === 'Temu') && (
+                    <label className="mt-2 flex items-center gap-2 text-[11px] font-semibold text-stone-700 dark:text-stone-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={formData.affiliateLinkManuallyFixed}
+                        onChange={(e) =>
+                          setFormData({ ...formData, affiliateLinkManuallyFixed: e.target.checked })
+                        }
+                        className="rounded text-emerald-700"
+                      />
+                      <span>Link de afiliado já corrigido manualmente (remove o selo de pendência na Manutenção)</span>
+                    </label>
+                  )}
+                </div>
+              </div>
+
+              {/* Título e Categoria Única Principal */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-stone-800 dark:text-stone-200 mb-1">Título do Produto *</label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.title}
+                    onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                    placeholder="Nome claro e factual do produto"
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2.5 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
+                  />
+                </div>
+
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">Estado / Condição</label>
+                  <label className="block font-bold text-stone-800 dark:text-stone-200 mb-1">Categoria Principal *</label>
                   <select
-                    value={formData.condition}
-                    onChange={(e) => setFormData({ ...formData, condition: e.target.value as any })}
-                    className="w-full border border-stone-300 rounded-xl p-2.5 text-xs text-stone-800 focus:ring-2 focus:ring-amber-500 bg-white"
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value as MarketplaceCategory })}
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2.5 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
                   >
-                    <option value="Muda Enraizada">Muda Enraizada</option>
-                    <option value="Sementes Selecionadas">Sementes Selecionadas</option>
-                    <option value="Novo">Novo</option>
-                    <option value="Usado (Bom Estado)">Usado (Bom Estado)</option>
-                    <option value="Colheita Fresca">Colheita Fresca</option>
-                    <option value="Matriz Estabelecida">Matriz Estabelecida</option>
-                    <option value="Digital / Online">Digital / Online</option>
+                    {ALL_MARKETPLACE_CATEGORIES.map((catKey) => (
+                      <option key={catKey} value={catKey}>
+                        {CATEGORY_META[catKey].label}
+                        {CATEGORY_META[catKey].suspended ? ' (Suspensa)' : ''}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
 
-              {/* Price & Original Price */}
-              <div className="grid grid-cols-3 gap-3">
+              {/* Preço Consultado + Data de Consulta */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-amber-50/70 dark:bg-stone-800/60 p-3.5 rounded-2xl border border-amber-200 dark:border-stone-700">
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">Preço Final (R$) *</label>
+                  <label className="block font-bold text-stone-800 dark:text-stone-200 mb-1">Preço Consultado (R$)</label>
                   <input
                     type="number"
                     step="0.01"
-                    required
-                    placeholder="45.00"
+                    min="0"
+                    placeholder="Ex: 49.90"
                     value={formData.priceBrl}
                     onChange={(e) => setFormData({ ...formData, priceBrl: e.target.value })}
-                    className="w-full border border-stone-300 rounded-xl p-2.5 text-xs text-stone-800 focus:ring-2 focus:ring-amber-500"
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2.5 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">Preço Antigo (R$)</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-bold text-stone-800 dark:text-stone-200">Data da Consulta</label>
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, priceCheckedAt: getTodayIso() })}
+                      className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 underline cursor-pointer"
+                    >
+                      Hoje
+                    </button>
+                  </div>
+                  <input
+                    type="date"
+                    value={formData.priceCheckedAt}
+                    onChange={(e) => setFormData({ ...formData, priceCheckedAt: e.target.value })}
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2.5 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-stone-800 dark:text-stone-200 mb-1">Unidade (opcional)</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: unidade, kit 5 mudas"
+                    value={formData.unit}
+                    onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2.5 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
+                  />
+                </div>
+
+                {/* Preço anterior opcional e datado */}
+                <div>
+                  <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                    Preço Anterior Real (opcional)
+                  </label>
                   <input
                     type="number"
                     step="0.01"
-                    placeholder="60.00"
+                    min="0"
+                    placeholder="Só se real e datado"
                     value={formData.originalPriceBrl}
                     onChange={(e) => setFormData({ ...formData, originalPriceBrl: e.target.value })}
-                    className="w-full border border-stone-300 rounded-xl p-2.5 text-xs text-stone-800 focus:ring-2 focus:ring-amber-500"
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">Unidade / Embalagem</label>
+                  <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                    Data do Preço Anterior
+                  </label>
+                  <input
+                    type="date"
+                    value={formData.originalPriceCheckedAt}
+                    onChange={(e) => setFormData({ ...formData, originalPriceCheckedAt: e.target.value })}
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                    Cupom Verificado (opcional)
+                  </label>
                   <input
                     type="text"
-                    placeholder="Ex: kit 10 mudas"
-                    value={formData.unit}
-                    onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                    className="w-full border border-stone-300 rounded-xl p-2.5 text-xs text-stone-800 focus:ring-2 focus:ring-amber-500"
+                    placeholder="Deixe vazio se não houver"
+                    value={formData.discountCoupon}
+                    onChange={(e) => setFormData({ ...formData, discountCoupon: e.target.value })}
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 font-mono"
                   />
                 </div>
               </div>
 
-              {/* Non-Affiliate (Direct Seller info) */}
-              {!isAffiliatePost && (
-                <div className="grid grid-cols-2 gap-3 bg-stone-50 p-3 rounded-2xl border border-stone-200">
-                  <div>
-                    <label className="block font-semibold text-stone-800 mb-1">Nome do Vendedor / Meliponário *</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: Meliponário Flor da Mata"
-                      value={formData.sellerName}
-                      onChange={(e) => setFormData({ ...formData, sellerName: e.target.value })}
-                      className="w-full border border-stone-300 rounded-xl p-2 text-xs text-stone-800 focus:ring-2 focus:ring-amber-500"
-                    />
-                  </div>
+              {/* Vendedor, Origem de Envio Única (Nacional OU Internacional) e Prazo */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-stone-800 dark:text-stone-200 mb-1">Vendedor / Loja Real</label>
+                  <input
+                    type="text"
+                    placeholder="Nome real da loja na plataforma"
+                    value={formData.sellerName}
+                    onChange={(e) => setFormData({ ...formData, sellerName: e.target.value })}
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2.5 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
+                  />
+                </div>
 
-                  <div>
-                    <label className="block font-semibold text-stone-800 mb-1">WhatsApp para Contato *</label>
-                    <input
-                      type="tel"
-                      placeholder="11999998888"
-                      value={formData.sellerPhoneWhatsapp}
-                      onChange={(e) => setFormData({ ...formData, sellerPhoneWhatsapp: e.target.value })}
-                      className="w-full border border-stone-300 rounded-xl p-2 text-xs text-stone-800 focus:ring-2 focus:ring-amber-500"
-                    />
-                  </div>
+                <div>
+                  <label className="block font-bold text-stone-800 dark:text-stone-200 mb-1">
+                    Cidade / UF do Vendedor (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Blumenau / SC"
+                    value={formData.sellerCityState}
+                    onChange={(e) => setFormData({ ...formData, sellerCityState: e.target.value })}
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2.5 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
+                  />
+                </div>
 
-                  <div className="col-span-2">
-                    <label className="block font-semibold text-stone-800 mb-1">Cidade e Estado</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: Campinas - SP"
-                      value={formData.sellerCityState}
-                      onChange={(e) => setFormData({ ...formData, sellerCityState: e.target.value })}
-                      className="w-full border border-stone-300 rounded-xl p-2 text-xs text-stone-800 focus:ring-2 focus:ring-amber-500"
-                    />
+                <div>
+                  <label className="block font-bold text-stone-800 dark:text-stone-200 mb-1">
+                    Origem do Envio (escolha única) *
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, shippingOrigin: 'nacional' })}
+                      className={`py-2 px-3 rounded-xl font-bold border cursor-pointer ${
+                        formData.shippingOrigin === 'nacional'
+                          ? 'bg-emerald-900 text-amber-200 border-emerald-950'
+                          : 'bg-stone-50 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border-stone-300 dark:border-stone-600'
+                      }`}
+                    >
+                      Nacional
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, shippingOrigin: 'internacional' })}
+                      className={`py-2 px-3 rounded-xl font-bold border cursor-pointer ${
+                        formData.shippingOrigin === 'internacional'
+                          ? 'bg-amber-700 text-white border-amber-800'
+                          : 'bg-stone-50 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border-stone-300 dark:border-stone-600'
+                      }`}
+                    >
+                      Internacional
+                    </button>
                   </div>
                 </div>
-              )}
 
-              {/* Description */}
+                <div>
+                  <label className="block font-bold text-stone-800 dark:text-stone-200 mb-1">
+                    Prazo Estimado (opcional, quando conhecido)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ex: 5 a 10 dias úteis (deixe vazio se desconhecido)"
+                    value={formData.estimatedDelivery}
+                    onChange={(e) => setFormData({ ...formData, estimatedDelivery: e.target.value })}
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2.5 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
+                  />
+                </div>
+              </div>
+
+              {/* Precisão biológica: Apis adaptado para ASF + Critério de curadoria */}
+              <div className="bg-stone-50 dark:bg-stone-800/60 p-3.5 rounded-2xl border border-stone-200 dark:border-stone-700 space-y-2.5">
+                <label className="flex items-start gap-2 cursor-pointer font-bold text-stone-900 dark:text-stone-100">
+                  <input
+                    type="checkbox"
+                    checked={formData.isApisAdapted}
+                    onChange={(e) => setFormData({ ...formData, isApisAdapted: e.target.checked })}
+                    className="mt-0.5 rounded text-amber-600"
+                  />
+                  <span>Item originalmente de apicultura (Apis) adaptado para abelhas sem ferrão (ASF)</span>
+                </label>
+
+                {formData.isApisAdapted && (
+                  <input
+                    type="text"
+                    placeholder="Ressalva factual de uso em ASF (ex: verificar abertura/pureza/dimensão antes de usar)"
+                    value={formData.apisAdaptationNote}
+                    onChange={(e) => setFormData({ ...formData, apisAdaptationNote: e.target.value })}
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
+                  />
+                )}
+
+                <div>
+                  <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                    Critério / Evidência de Curadoria (opcional — só preencha se realmente avaliado)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Usado em testes de colheita de Jataí no meliponário em 12/2026"
+                    value={formData.curationEvidence}
+                    onChange={(e) => setFormData({ ...formData, curationEvidence: e.target.value })}
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-amber-900 dark:text-amber-300 mb-1">
+                    Nota Interna de Comissão / Conferência (somente admin — nunca exibida ao público)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Comissão direta acordada com Raízer — conferir repasse mensal"
+                    value={formData.adminCommissionNote}
+                    onChange={(e) => setFormData({ ...formData, adminCommissionNote: e.target.value })}
+                    className="w-full border border-amber-300 dark:border-amber-700 rounded-xl p-2 bg-amber-50/50 dark:bg-stone-800 text-stone-900 dark:text-stone-100"
+                  />
+                </div>
+              </div>
+
+              {/* Descrição Factual */}
               <div>
-                <label className="block font-semibold text-stone-800 mb-1">Descrição e Especificações *</label>
+                <label className="block font-bold text-stone-800 dark:text-stone-200 mb-1">
+                  Descrição
+                </label>
                 <textarea
                   rows={3}
-                  required
-                  placeholder="Detalhes técnicos, época de plantio, materiais, compatibilidade..."
+                  placeholder="Descrição do produto..."
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="w-full border border-stone-300 rounded-xl p-2.5 text-xs text-stone-800 focus:ring-2 focus:ring-amber-500"
+                  className="w-full border border-stone-300 dark:border-stone-600 rounded-xl p-2.5 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
                 />
               </div>
 
-              {/* Image Selection Presets / URL */}
+              {/* Imagem (sem presets de favo hexagonal) */}
               <div className="space-y-2">
-                <label className="block font-semibold text-stone-800">Foto do Produto / Muda</label>
-                <div className="flex items-center space-x-2">
+                <label className="block font-bold text-stone-800 dark:text-stone-200">Foto do Produto</label>
+                <div className="flex items-center gap-2">
                   <input
-                    type="url"
-                    placeholder="URL da imagem (https://...)"
+                    type="text"
+                    inputMode="url"
+                    placeholder="URL da foto (https://...)"
                     value={formData.imageUrl}
                     onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                    className="flex-1 border border-stone-300 rounded-xl p-2 text-xs text-stone-800 focus:ring-2 focus:ring-amber-500"
+                    className="flex-1 border border-stone-300 dark:border-stone-600 rounded-xl p-2 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
                   />
-                  <label className="bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold px-3 py-2 rounded-xl text-xs cursor-pointer flex items-center space-x-1 border border-stone-300">
+                  <label className="bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 text-stone-800 dark:text-stone-100 font-bold px-3 py-2 rounded-xl cursor-pointer flex items-center gap-1 border border-stone-300 dark:border-stone-600">
                     <Upload className="w-3.5 h-3.5" />
                     <span>Upload</span>
                     <input type="file" accept="image/*" onChange={handleImageFileChange} className="hidden" />
                   </label>
                 </div>
-
-                {/* Quick Presets */}
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {PRESET_MARKETPLACE_IMAGES.map((preset, idx) => (
+                <div className="flex flex-wrap gap-1.5">
+                  {PRESET_STORE_IMAGES.map((preset) => (
                     <button
-                      key={idx}
+                      key={preset.label}
                       type="button"
                       onClick={() => setFormData({ ...formData, imageUrl: preset.url })}
-                      className={`text-[10px] px-2 py-1 rounded-lg border font-medium transition-colors cursor-pointer ${
+                      className={`text-[11px] px-2 py-1 rounded-lg border cursor-pointer ${
                         formData.imageUrl === preset.url
-                          ? 'bg-amber-100 text-amber-900 border-amber-400 font-bold'
-                          : 'bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100'
+                          ? 'bg-amber-100 text-amber-950 border-amber-400 font-bold'
+                          : 'bg-stone-50 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700'
                       }`}
                     >
                       {preset.label}
@@ -1840,150 +2357,101 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                 </div>
               </div>
 
-              {/* Delivery Options */}
-              <div>
-                <label className="block font-semibold text-stone-800 mb-1">Opções de Envio</label>
-                <div className="flex flex-wrap gap-2">
-                  {(['Correios', 'Transportadora', 'Frete Grátis', 'Envio Internacional', 'Retirada no Meliponário', 'Download Imediato'] as MarketplaceItem['deliveryOptions'][number][]).map((opt) => {
-                    const isSelected = formData.deliveryOptions.includes(opt);
-                    return (
-                      <button
-                        type="button"
-                        key={opt}
-                        onClick={() => handleDeliveryOptionToggle(opt)}
-                        className={`text-xs font-bold px-3 py-1.5 rounded-xl border transition-all cursor-pointer ${
-                          isSelected
-                            ? 'bg-emerald-900 text-amber-300 border-emerald-950'
-                            : 'bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100'
-                        }`}
-                      >
-                        {opt} {isSelected && '✓'}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Actions Footer inside form */}
-              <div className="pt-4 border-t border-stone-100 flex items-center justify-between sticky bottom-0 bg-white/95 backdrop-blur-xs py-2">
+              {/* Rodapé do Formulário */}
+              <div className="pt-4 border-t border-stone-200 dark:border-stone-800 flex items-center justify-end gap-2 sticky bottom-0 bg-white dark:bg-stone-900 py-2">
                 <button
                   type="button"
-                  onClick={handleClearForm}
-                  className="text-stone-500 hover:text-stone-800 text-xs font-semibold underline underline-offset-2 cursor-pointer flex items-center space-x-1"
+                  onClick={() => {
+                    setIsModalOpen(false);
+                    setEditingItem(null);
+                  }}
+                  className="bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 text-stone-800 dark:text-stone-100 font-bold py-2.5 px-4 rounded-xl cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Limpar Formulário</span>
+                  Cancelar
                 </button>
-
-                <div className="flex items-center space-x-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsModalOpen(false);
-                      setEditingItem(null);
-                    }}
-                    className="bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold py-2.5 px-4 rounded-xl text-xs cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    className="bg-amber-400 hover:bg-amber-300 text-emerald-950 font-black py-2.5 px-6 rounded-xl text-xs shadow-md cursor-pointer"
-                  >
-                    {editingItem ? 'Salvar Alterações' : 'Publicar na Vitrine Oficial'}
-                  </button>
-                </div>
+                <button
+                  type="submit"
+                  className="bg-amber-400 hover:bg-amber-300 text-emerald-950 font-black py-2.5 px-5 rounded-xl cursor-pointer shadow-sm"
+                >
+                  {editingItem ? 'Salvar Revisão' : 'Salvar Produto'}
+                </button>
               </div>
-
             </form>
-
           </div>
         </div>
       )}
 
-      {/* Custom Confirmation Modal: Delete Single Item */}
-      {pendingDeleteItem && onDeleteItem && (
+      {/* Confirmação de Exclusão Unitária (Admin Only) */}
+      {isAdmin && pendingDeleteItem && onDeleteItem && (
         <div
-          className="fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
+          className="fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setPendingDeleteItem(null)}
         >
           <div
-            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-stone-200 space-y-5"
+            className="bg-white dark:bg-stone-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-stone-200 dark:border-stone-800 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start space-x-3">
-              <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-                <Trash2 className="w-5 h-5" />
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                <ShieldAlert className="w-5 h-5" />
               </div>
-              <div className="space-y-1 min-w-0">
-                <h3 className="text-base font-extrabold text-stone-900 font-serif">
-                  Excluir item da Loja?
+              <div className="space-y-1">
+                <h3 className="text-base font-extrabold text-stone-900 dark:text-stone-100 font-serif">
+                  Excluir produto?
                 </h3>
-                <p className="text-xs text-stone-600 leading-relaxed">
-                  Deseja remover <strong className="text-stone-900">"{pendingDeleteItem.title}"</strong> da vitrine? O item deixará de aparecer para você e para os usuários da Loja.
+                <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
+                  Deseja remover definitivamente <strong>"{pendingDeleteItem.title}"</strong>? Se preferir manter o registro para revisão futura, use a opção <strong>Ocultar</strong>.
                 </p>
               </div>
             </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-200 dark:border-stone-800">
               <button
                 type="button"
                 onClick={() => setPendingDeleteItem(null)}
-                className="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs cursor-pointer transition-colors"
+                className="px-4 py-2 rounded-xl bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-100 font-bold text-xs cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  const deletedTitle = pendingDeleteItem.title;
-                  const deletedId = pendingDeleteItem.id;
+                  const id = pendingDeleteItem.id;
+                  const title = pendingDeleteItem.title;
                   setPendingDeleteItem(null);
-                  if (viewingItem?.id === deletedId) {
-                    setViewingItem(null);
-                  }
-                  onDeleteItem(deletedId);
-                  setToastMessage(`"${deletedTitle}" removido da Loja!`);
+                  if (viewingItem?.id === id) setViewingItem(null);
+                  onDeleteItem(id);
+                  setToastMessage(`"${title}" removido.`);
                 }}
-                className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs shadow-sm cursor-pointer transition-colors flex items-center space-x-1.5"
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Excluir Item</span>
+                Excluir
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Custom Confirmation Modal: Clear All Catalog Items */}
-      {confirmClearAll && onClearItems && (
+      {/* Confirmação de Limpar Catálogo (Admin Only) */}
+      {isAdmin && confirmClearAll && onClearItems && (
         <div
-          className="fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
+          className="fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setConfirmClearAll(false)}
         >
           <div
-            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-stone-200 space-y-5"
+            className="bg-white dark:bg-stone-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-stone-200 dark:border-stone-800 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start space-x-3">
-              <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-                <Trash2 className="w-5 h-5" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-base font-extrabold text-stone-900 font-serif">
-                  Limpar todos os itens da Loja?
-                </h3>
-                <p className="text-xs text-stone-600 leading-relaxed">
-                  Todos os produtos serão removidos da vitrine. Você poderá restaurar o catálogo padrão depois, se desejar.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+            <h3 className="text-base font-extrabold text-stone-900 dark:text-stone-100 font-serif">
+              Limpar todos os itens da Loja?
+            </h3>
+            <p className="text-xs text-stone-600 dark:text-stone-300">
+              Esta ação remove todos os produtos da vitrine. Prefira ocultar itens individualmente se quiser preservar histórico de revisão.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-200 dark:border-stone-800">
               <button
                 type="button"
                 onClick={() => setConfirmClearAll(false)}
-                className="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs cursor-pointer transition-colors"
+                className="px-4 py-2 rounded-xl bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-100 font-bold text-xs cursor-pointer"
               >
                 Cancelar
               </button>
@@ -1992,18 +2460,16 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                 onClick={() => {
                   setConfirmClearAll(false);
                   onClearItems();
-                  setToastMessage('Todos os itens foram removidos da Loja.');
+                  setToastMessage('Catálogo da Loja limpo.');
                 }}
-                className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs shadow-sm cursor-pointer transition-colors flex items-center space-x-1.5"
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Limpar Tudo</span>
+                Confirmar Limpeza
               </button>
             </div>
           </div>
         </div>
       )}
-
     </div>
   );
 };

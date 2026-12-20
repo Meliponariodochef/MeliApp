@@ -6,12 +6,9 @@ import {
   getDocs,
   updateDoc,
   deleteDoc,
-  onSnapshot,
   query,
   limit,
-  orderBy,
   writeBatch,
-  serverTimestamp,
   arrayUnion,
   arrayRemove,
   Unsubscribe
@@ -19,6 +16,7 @@ import {
 import { db, auth } from '../lib/firebase';
 import {
   UserProfile,
+  UserRole,
   Meliponary,
   Hive,
   HarvestRecord,
@@ -38,7 +36,6 @@ import {
   INITIAL_FEEDINGS,
   INITIAL_DIVISIONS,
   INITIAL_BAIT_TRAPS,
-  INITIAL_FLORA,
   INITIAL_REMINDERS,
   INITIAL_MARKETPLACE_ITEMS
 } from '../data/mockData';
@@ -106,13 +103,56 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   throw new Error(JSON.stringify(errInfo));
 }
 
-// Constants
-export const ADMIN_EMAILS = ['andreneutz@gmail.com'];
+export function isFirestoreQuotaError(error: unknown): boolean {
+  const raw = error instanceof Error ? error.message : String(error || '');
+  const lower = raw.toLowerCase();
+  return (
+    lower.includes('resource-exhausted') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('quota exceeded')
+  );
+}
 
-// Helper to determine if an email is admin
+// Constants & Explicit Roles
+export const ADMIN_EMAILS = ['andreneutz@gmail.com'];
+export const ROLE_ADMIN: UserRole = 'admin';
+export const ROLE_MELIPONICULTOR: UserRole = 'meliponicultor';
+
+// Subcollections restricted to admin writes
+const ADMIN_ONLY_USER_COLLECTIONS = new Set(['flora']);
+
+// Helper to determine if an email belongs to the app administrator (Chef André)
 export function isUserAdminEmail(email?: string | null): boolean {
   if (!email) return false;
   return ADMIN_EMAILS.includes(email.trim().toLowerCase());
+}
+
+/**
+ * Verifies whether the current caller has explicit admin permission.
+ * - Rejects non-admin roles immediately.
+ * - When a Firebase Auth user is present, also requires the authenticated email to match ADMIN_EMAILS.
+ */
+export function hasAdminPermission(callerRole?: UserRole | null): boolean {
+  if (callerRole !== ROLE_ADMIN) return false;
+  if (auth.currentUser) {
+    return isUserAdminEmail(auth.currentUser.email);
+  }
+  return true;
+}
+
+export function assertAdminPermission(action: string, callerRole?: UserRole | null): void {
+  if (!hasAdminPermission(callerRole)) {
+    const msg = `Permissão negada (${action}): ação restrita ao administrador.`;
+    console.warn(`[RBAC] ${msg}`);
+    throw new Error(msg);
+  }
+}
+
+/**
+ * Requires an authenticated Firebase Admin session before mutating shared Firestore collections.
+ */
+function hasVerifiedFirebaseAdmin(): boolean {
+  return Boolean(auth.currentUser && isUserAdminEmail(auth.currentUser.email));
 }
 
 /**
@@ -187,9 +227,14 @@ export async function syncUserProfile(
 }
 
 export async function updateUserProfile(uid: string, data: Partial<UserProfile>): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    return;
+  }
+  // Never allow self-service profile updates to modify protected identity or role fields
+  const { role: _ignoredRole, uid: _ignoredUid, email: _ignoredEmail, ...safeData } = data;
   const userRef = doc(db, 'users', uid);
   await updateDoc(userRef, {
-    ...data,
+    ...cleanForFirestore(safeData),
     updatedAt: new Date().toISOString(),
   });
 }
@@ -249,12 +294,7 @@ async function seedNewUserData(userId: string): Promise<void> {
       batch.set(ref, rem);
     }
 
-    // Initial Flora
-    for (const flor of INITIAL_FLORA) {
-      const ref = doc(db, `users/${userId}/flora`, flor.id);
-      batch.set(ref, flor);
-    }
-
+    // Flora Meliponófila permanece na base curada local do app (não duplicada por usuário no Firestore)
     await batch.commit();
   } catch (err) {
     console.warn('[seedNewUserData] Could not seed starter data:', err);
@@ -263,43 +303,49 @@ async function seedNewUserData(userId: string): Promise<void> {
 
 /**
  * ----------------------------------------------------
- * GENERIC USER SUBCOLLECTION HELPERS
+ * GENERIC USER SUBCOLLECTION HELPERS (Quota-Safe One-Time Reads)
  * ----------------------------------------------------
  */
-export function subscribeUserCollection<T extends { id: string }>(
+export async function fetchUserCollectionOnce<T extends { id: string }>(
   userId: string,
   collectionName: string,
-  onUpdate: (items: T[]) => void,
-  onError?: (error: Error) => void
-): Unsubscribe {
-  // Only connect to Firestore listener if the user is authenticated in Firebase Auth
+  maxDocs: number = 300
+): Promise<T[] | null> {
+  // Only query Firestore if the user is authenticated in Firebase Auth
   if (!auth.currentUser || auth.currentUser.uid !== userId) {
-    return () => {};
+    return null;
   }
 
   const path = `users/${userId}/${collectionName}`;
-  const colQuery = query(collection(db, path), limit(300));
-  return onSnapshot(
-    colQuery,
-    (snapshot) => {
-      const items: T[] = [];
-      snapshot.forEach((docSnap) => {
-        items.push({ ...(docSnap.data() as T), id: docSnap.id });
-      });
-      onUpdate(items);
-    },
-    (err) => {
-      console.warn(`[subscribeUserCollection] Notice for ${collectionName}:`, err);
-      if (onError) onError(err);
+  try {
+    const colQuery = query(collection(db, path), limit(maxDocs));
+    const snapshot = await getDocs(colQuery);
+    const items: T[] = [];
+    snapshot.forEach((docSnap) => {
+      items.push({ ...(docSnap.data() as T), id: docSnap.id });
+    });
+    return items;
+  } catch (err) {
+    console.warn(`[fetchUserCollectionOnce] Notice for ${collectionName}:`, err);
+    if (isFirestoreQuotaError(err)) {
+      throw err;
     }
-  );
+    return null;
+  }
 }
 
 export async function saveUserItem<T extends { id: string }>(
   userId: string,
   collectionName: string,
-  item: T
+  item: T,
+  callerRole?: UserRole | null
 ): Promise<void> {
+  if (ADMIN_ONLY_USER_COLLECTIONS.has(collectionName)) {
+    assertAdminPermission(`salvar em ${collectionName}`, callerRole);
+    if (!hasVerifiedFirebaseAdmin()) {
+      return;
+    }
+  }
   if (!auth.currentUser || auth.currentUser.uid !== userId) {
     return;
   }
@@ -316,8 +362,15 @@ export async function saveUserItem<T extends { id: string }>(
 export async function deleteUserItem(
   userId: string,
   collectionName: string,
-  itemId: string
+  itemId: string,
+  callerRole?: UserRole | null
 ): Promise<void> {
+  if (ADMIN_ONLY_USER_COLLECTIONS.has(collectionName)) {
+    assertAdminPermission(`excluir em ${collectionName}`, callerRole);
+    if (!hasVerifiedFirebaseAdmin()) {
+      return;
+    }
+  }
   if (!auth.currentUser || auth.currentUser.uid !== userId) {
     return;
   }
@@ -339,16 +392,28 @@ const MARKETPLACE_DELETED_DOC_ID = 'meta-deleted-ids';
 
 export function subscribeMarketplaceItems(
   onUpdate: (items: MarketplaceItem[], remoteDeletedIds: string[]) => void,
-  onError?: (error: Error) => void
+  onError?: (error: Error) => void,
+  timeoutMs: number = 10000
 ): Unsubscribe {
   let cancelled = false;
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
   const path = 'marketplace_items';
-  const colQuery = query(collection(db, path), limit(250));
+  const colQuery = query(collection(db, path), limit(300));
   const metaRef = doc(db, path, MARKETPLACE_DELETED_DOC_ID);
 
-  // One-time bounded read instead of a permanent real-time listener to stay well within free Firestore quotas
-  Promise.all([getDocs(colQuery), getDoc(metaRef).catch(() => null)])
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      reject(new Error(`Tempo limite excedido ao sincronizar o catálogo online (${Math.round(timeoutMs / 1000)}s).`));
+    }, timeoutMs);
+  });
+
+  // One-time bounded read with explicit timeout so the sync indicator can never hang indefinitely
+  Promise.race([
+    Promise.all([getDocs(colQuery), getDoc(metaRef).catch(() => null)]),
+    timeoutPromise,
+  ])
     .then(([snapshot, metaSnap]) => {
+      if (timeoutId) clearTimeout(timeoutId);
       if (cancelled) return;
       const items: MarketplaceItem[] = [];
       let remoteDeletedIds: string[] = [];
@@ -374,18 +439,30 @@ export function subscribeMarketplaceItems(
       onUpdate(items, remoteDeletedIds);
     })
     .catch((err) => {
+      if (timeoutId) clearTimeout(timeoutId);
       if (cancelled) return;
-      console.warn('[subscribeMarketplaceItems] Notice:', err);
-      onUpdate([], []);
-      if (onError) onError(err);
+      const syncError = err instanceof Error ? err : new Error(String(err));
+      console.error('[MarketplaceSync] Falha ao sincronizar catálogo online:', syncError.message, syncError);
+      if (onError) onError(syncError);
     });
 
   return () => {
     cancelled = true;
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+      timeoutId = null;
+    }
   };
 }
 
-export async function saveMarketplaceItem(item: MarketplaceItem): Promise<void> {
+export async function saveMarketplaceItem(
+  item: MarketplaceItem,
+  callerRole?: UserRole | null
+): Promise<void> {
+  assertAdminPermission('salvar produto da Loja', callerRole);
+  if (!hasVerifiedFirebaseAdmin()) {
+    return;
+  }
   const path = `marketplace_items/${item.id}`;
   const docRef = doc(db, 'marketplace_items', item.id);
   try {
@@ -408,7 +485,14 @@ export async function saveMarketplaceItem(item: MarketplaceItem): Promise<void> 
   }
 }
 
-export async function deleteMarketplaceItem(itemId: string): Promise<void> {
+export async function deleteMarketplaceItem(
+  itemId: string,
+  callerRole?: UserRole | null
+): Promise<void> {
+  assertAdminPermission('excluir produto da Loja', callerRole);
+  if (!hasVerifiedFirebaseAdmin()) {
+    return;
+  }
   const path = `marketplace_items/${itemId}`;
   const docRef = doc(db, 'marketplace_items', itemId);
   const metaRef = doc(db, 'marketplace_items', MARKETPLACE_DELETED_DOC_ID);
@@ -435,7 +519,14 @@ export async function deleteMarketplaceItem(itemId: string): Promise<void> {
   }
 }
 
-export async function clearMarketplaceCatalog(allIds: string[]): Promise<void> {
+export async function clearMarketplaceCatalog(
+  allIds: string[],
+  callerRole?: UserRole | null
+): Promise<void> {
+  assertAdminPermission('limpar catálogo da Loja', callerRole);
+  if (!hasVerifiedFirebaseAdmin()) {
+    return;
+  }
   const metaRef = doc(db, 'marketplace_items', MARKETPLACE_DELETED_DOC_ID);
   try {
     const uniqueIds = Array.from(new Set(allIds));
@@ -453,7 +544,11 @@ export async function clearMarketplaceCatalog(allIds: string[]): Promise<void> {
   }
 }
 
-export async function seedGlobalMarketplace(): Promise<void> {
+export async function seedGlobalMarketplace(callerRole?: UserRole | null): Promise<void> {
+  assertAdminPermission('inicializar catálogo global da Loja', callerRole);
+  if (!hasVerifiedFirebaseAdmin()) {
+    return;
+  }
   try {
     if (INITIAL_MARKETPLACE_ITEMS.length === 0) return;
     const colRef = collection(db, 'marketplace_items');
@@ -472,7 +567,11 @@ export async function seedGlobalMarketplace(): Promise<void> {
   }
 }
 
-export async function restoreMarketplaceDefaults(): Promise<void> {
+export async function restoreMarketplaceDefaults(callerRole?: UserRole | null): Promise<void> {
+  assertAdminPermission('sincronizar/restaurar catálogo da Loja', callerRole);
+  if (!hasVerifiedFirebaseAdmin()) {
+    return;
+  }
   try {
     if (INITIAL_MARKETPLACE_ITEMS.length === 0) return;
     const metaRef = doc(db, 'marketplace_items', MARKETPLACE_DELETED_DOC_ID);

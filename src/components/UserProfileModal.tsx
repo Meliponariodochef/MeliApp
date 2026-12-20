@@ -73,6 +73,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     currentUser, 
     userProfile, 
     isAdmin, 
+    isDemo,
     isProfileModalOpen, 
     closeProfileModal, 
     updateProfileData, 
@@ -196,7 +197,17 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     }
   };
 
+  const canRestoreBackup = isAdmin && Boolean(onImportData);
+
   const handleRestoreJsonFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!canRestoreBackup || !onImportData) {
+      setImportMessage({
+        type: 'error',
+        text: 'Apenas o administrador pode restaurar arquivos de backup.'
+      });
+      return;
+    }
+
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -206,9 +217,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
       try {
         const parsed = JSON.parse(event.target?.result as string);
         if (parsed.hives || parsed.meliponaries || Array.isArray(parsed)) {
-          if (onImportData) {
-            onImportData(parsed);
-          }
+          onImportData(parsed);
           setImportMessage({
             type: 'success',
             text: 'Backup importado e restaurado com sucesso no meliponário!'
@@ -288,7 +297,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               {userProfile.displayName ? userProfile.displayName.charAt(0).toUpperCase() : '🐝'}
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-xl font-bold font-serif leading-tight text-white">
                   {userProfile.displayName || 'Meliponicultor'}
                 </h2>
@@ -301,6 +310,11 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/80 text-white shadow-xs">
                     <Shield className="w-3.5 h-3.5" />
                     Meliponicultor
+                  </span>
+                )}
+                {isDemo && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-stone-950/80 text-amber-300 border border-amber-400/50">
+                    Demonstração
                   </span>
                 )}
               </div>
@@ -441,7 +455,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             )}
 
             {/* Action Buttons for Backup & Restore */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+            <div className={`grid grid-cols-1 ${canRestoreBackup ? 'sm:grid-cols-2' : ''} gap-2 pt-1`}>
               <button
                 type="button"
                 id="btn-settings-download-backup"
@@ -461,16 +475,18 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 )}
               </button>
 
-              <label className="w-full py-2.5 px-3 bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-750 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-600 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-2xs">
-                <Upload className="w-4 h-4 text-stone-500 dark:text-stone-400" />
-                <span>Restaurar JSON</span>
-                <input
-                  type="file"
-                  accept=".json"
-                  onChange={handleRestoreJsonFile}
-                  className="hidden"
-                />
-              </label>
+              {canRestoreBackup && (
+                <label className="w-full py-2.5 px-3 bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-750 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-600 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-2xs">
+                  <Upload className="w-4 h-4 text-stone-500 dark:text-stone-400" />
+                  <span>Restaurar JSON (Admin)</span>
+                  <input
+                    type="file"
+                    accept=".json"
+                    onChange={handleRestoreJsonFile}
+                    className="hidden"
+                  />
+                </label>
+              )}
             </div>
           </div>
 

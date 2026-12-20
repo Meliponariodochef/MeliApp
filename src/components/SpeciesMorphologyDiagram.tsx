@@ -486,8 +486,8 @@ export const SpeciesMorphologyDiagram: React.FC<SpeciesMorphologyDiagramProps> =
         <span className="truncate max-w-[240px]">
           {species.popularName} • {species.group.toUpperCase()}
         </span>
-        <span className="text-amber-400 font-medium">
-          Guia Embrapa / SEAPI RS
+        <span className="text-amber-400 font-medium truncate max-w-[260px]" title={species.sourceCredit || 'Referência Morfológica ASF'}>
+          {species.sourceCredit || 'Referência Morfológica ASF'}
         </span>
       </div>
 

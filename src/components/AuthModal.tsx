@@ -468,8 +468,8 @@ export const AuthModal: React.FC = () => {
 
           {/* Quick Demo Access */}
           <div className="mt-4 pt-3 border-t border-stone-200">
-            <p className="text-[10px] uppercase tracking-wider text-stone-500 font-bold text-center mb-2">
-              Acesso Rápido para Testes
+            <p className="text-[10px] uppercase tracking-wider text-amber-800 font-bold text-center mb-2">
+              Modo Demonstração (Teste Local)
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -477,14 +477,14 @@ export const AuthModal: React.FC = () => {
                 onClick={() => loginAsDemoUser('new_user')}
                 className="py-1.5 px-2 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 text-[11px] font-bold transition-all cursor-pointer truncate"
               >
-                🧪 Novo Meliponicultor
+                🧪 Demo: Meliponicultor
               </button>
               <button
                 type="button"
                 onClick={() => loginAsDemoUser('admin')}
-                className="py-1.5 px-2 rounded-lg bg-stone-100 hover:bg-stone-200 text-amber-800 border border-amber-300 text-[11px] font-bold transition-all cursor-pointer truncate"
+                className="py-1.5 px-2 rounded-lg bg-stone-100 hover:bg-stone-200 text-amber-900 border border-amber-300 text-[11px] font-bold transition-all cursor-pointer truncate"
               >
-                👑 Administrador
+                👑 Demo: Admin
               </button>
             </div>
           </div>

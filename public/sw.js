@@ -1,4 +1,4 @@
-const CACHE_NAME = 'meliapp-pwa-v2';
+const CACHE_NAME = 'meliapp-pwa-v4';
 
 // Assets to cache for offline shell
 const PRECACHE_ASSETS = [
@@ -16,7 +16,7 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// Activate Event - Clean up old caches (including v1) and claim clients immediately
+// Activate Event - Clean up old caches and claim clients immediately
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((cacheNames) => {
@@ -25,18 +25,27 @@ self.addEventListener('activate', (event) => {
           if (cache !== CACHE_NAME) {
             return caches.delete(cache);
           }
+          return Promise.resolve(false);
         })
       );
     }).then(() => self.clients.claim())
   );
 });
 
-// Fetch Event - Network First for HTML/JS/CSS (always fresh on mobile), Cache First for media
+// Fetch Event - Only handle same-origin static/app requests; never intercept cross-origin or dev server internals
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // Skip non-GET requests or non-http(s) URLs
-  if (event.request.method !== 'GET' || !url.protocol.startsWith('http')) {
+  // Skip non-GET, non-http(s), cross-origin (Firestore, Auth, Fonts, AI Studio host), and Vite dev requests
+  if (
+    event.request.method !== 'GET' ||
+    !url.protocol.startsWith('http') ||
+    url.origin !== self.location.origin ||
+    url.pathname === '/sw.js' ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/src/')
+  ) {
     return;
   }
 
@@ -59,7 +68,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Handle HTML Page Navigation: Network first, fallback to cached index.html
+  // Handle HTML Page Navigation: Network first, fallback to cached shell
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)
@@ -70,16 +79,24 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         })
-        .catch(() => caches.match('/') || caches.match('/index.html'))
+        .catch(async () => {
+          const cachedRoot = await caches.match('/');
+          if (cachedRoot) return cachedRoot;
+          const cachedIndex = await caches.match('/index.html');
+          if (cachedIndex) return cachedIndex;
+          return new Response('Aplicativo temporariamente offline.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          });
+        })
     );
     return;
   }
 
-  // Handle Scripts, Styles, and App Code: Network First with offline cache fallback
+  // Handle Scripts and Styles: Network First with safe offline cache fallback
   const isCodeOrStyle =
     event.request.destination === 'script' ||
     event.request.destination === 'style' ||
-    url.pathname.startsWith('/src/') ||
     url.pathname.endsWith('.js') ||
     url.pathname.endsWith('.css');
 
@@ -93,12 +110,15 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         })
-        .catch(() => caches.match(event.request))
+        .catch(async () => {
+          const cached = await caches.match(event.request);
+          return cached || new Response('', { status: 503 });
+        })
     );
     return;
   }
 
-  // Handle Images & Fonts: Cache First with background refresh
+  // Handle Same-Origin Images & Static Media: Cache First with background refresh and guaranteed Response fallback
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       if (cachedResponse) {
@@ -128,6 +148,7 @@ self.addEventListener('fetch', (event) => {
               { headers: { 'Content-Type': 'image/svg+xml' } }
             );
           }
+          return new Response('', { status: 503 });
         });
     })
   );

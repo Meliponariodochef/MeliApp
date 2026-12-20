@@ -1,7 +1,6 @@
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 import { RAIZER_PLANTS_CATALOG, PRECISE_SPECIES_MAP, findMatchingRaizerPlants, resolvePlantExactImage } from "./src/data/raizerFloraData";
 
@@ -12,31 +11,6 @@ async function startServer() {
   const PORT = 3000;
 
   app.use(express.json({ limit: "10mb" }));
-
-  // Lazy Gemini AI Client Initialization with multi-variable resolution
-  function getGeminiClient(): GoogleGenAI | null {
-    const apiKey =
-      process.env.GEMINI_API_KEY ||
-      process.env.API_KEY ||
-      process.env.GOOGLE_API_KEY ||
-      process.env.GOOGLE_GENAI_API_KEY;
-
-    if (!apiKey) {
-      return null;
-    }
-
-    return new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          "User-Agent": "aistudio-build",
-        },
-      },
-    });
-  }
-
-  let lastQuotaExhaustedTimestamp = 0;
-  const QUOTA_COOLDOWN_MS = 60000; // 60s cooldown when quota is exhausted
 
   // Built-in Meliponiculture Offline Expert Knowledge Engine
   function generateOfflineAdvisorResponse(prompt: string, hiveContext?: any): string {
@@ -460,11 +434,12 @@ DESCRICAO_CURTA: ${desc}
     };
   }
 
-  // Health check endpoint
+  // Health check endpoint (zero-cost local mode — no external paid AI calls)
   app.get("/api/health", (req, res) => {
     res.json({
       status: "ok",
-      aiConfigured: !!(process.env.GEMINI_API_KEY || process.env.API_KEY),
+      mode: "local-zero-cost",
+      aiExternalEnabled: false,
     });
   });
 
@@ -487,123 +462,6 @@ DESCRICAO_CURTA: ${desc}
       return res.status(500).json({ error: "Erro interno no servidor ao sincronizar dados." });
     }
   });
-
-  // Resilient Gemini Generate Content Helper with Quota Cooldown, Exponential Backoff, and Immediate Fallback
-  async function generateContentWithFallback(
-    aiClient: GoogleGenAI,
-    params: {
-      contents: any;
-      systemInstruction?: string;
-      temperature?: number;
-      tools?: any[];
-      primaryModel?: string;
-    }
-  ) {
-    // Check if within quota cooldown to prevent hammering quota-exhausted keys
-    const now = Date.now();
-    if (now - lastQuotaExhaustedTimestamp < QUOTA_COOLDOWN_MS) {
-      throw new Error("QUOTA_COOLDOWN_ACTIVE");
-    }
-
-    const primary = params.primaryModel || "gemini-3.7-flash";
-    // Prioritize primary, followed immediately by gemini-3.1-flash-lite (high availability / fast response)
-    const candidateModels = Array.from(
-      new Set([primary, "gemini-3.1-flash-lite", "gemini-flash-latest", "gemini-3.7-flash"])
-    );
-
-    let lastError: any = null;
-
-    for (let modelIndex = 0; modelIndex < candidateModels.length; modelIndex++) {
-      const modelName = candidateModels[modelIndex];
-
-      // Try up to 2 attempts per model for transient 503 high-demand bursts with brief backoff
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        try {
-          const response = await aiClient.models.generateContent({
-            model: modelName,
-            contents: params.contents,
-            config: {
-              ...(params.systemInstruction ? { systemInstruction: params.systemInstruction } : {}),
-              ...(params.temperature !== undefined ? { temperature: params.temperature } : {}),
-              ...(params.tools ? { tools: params.tools } : {}),
-            },
-          });
-
-          return { response, usedModel: modelName };
-        } catch (err: any) {
-          lastError = err;
-          const errMsg = err?.message || String(err);
-          const isQuotaExhausted =
-            errMsg.includes("429") ||
-            errMsg.includes("RESOURCE_EXHAUSTED") ||
-            errMsg.includes("quota") ||
-            errMsg.includes("exceeded your current quota");
-
-          if (isQuotaExhausted) {
-            lastQuotaExhaustedTimestamp = Date.now();
-            console.warn("[MeliApp AI] Limite de quota Gemini (429 RESOURCE_EXHAUSTED) atingido. Ativando Base de Conhecimento Offline Especialista.");
-            throw new Error("QUOTA_EXHAUSTED");
-          }
-
-          const isTransientOverload =
-            errMsg.includes("503") ||
-            errMsg.includes("high demand") ||
-            errMsg.includes("UNAVAILABLE") ||
-            errMsg.includes("temporarily overloaded") ||
-            errMsg.includes("fetch failed");
-
-          if (isTransientOverload && attempt === 1) {
-            const jitterMs = 300 + Math.floor(Math.random() * 200);
-            await new Promise((r) => setTimeout(r, jitterMs));
-            continue;
-          }
-
-          break;
-        }
-      }
-    }
-
-    throw lastError || new Error("Não foi possível obter resposta da IA após tentativas.");
-  }
-
-  // Helper to categorize and humanize Gemini API error messages
-  function formatGeminiError(error: any): { status: number; message: string } {
-    const rawMsg = error?.message || String(error || "");
-    console.error("[MeliApp AI Error Detail]:", rawMsg);
-
-    if (rawMsg.includes("KEY_MISSING") || rawMsg.includes("GEMINI_API_KEY")) {
-      return {
-        status: 401,
-        message: "Chave GEMINI_API_KEY não configurada. Adicione sua chave no painel de configurações (Settings > Secrets).",
-      };
-    }
-
-    if (rawMsg.includes("API key not valid") || rawMsg.includes("PERMISSION_DENIED") || rawMsg.includes("403")) {
-      return {
-        status: 403,
-        message: "A chave GEMINI_API_KEY informada é inválida ou sem permissão para gerar conteúdo.",
-      };
-    }
-
-    if (rawMsg.includes("RESOURCE_EXHAUSTED") || rawMsg.includes("429") || rawMsg.includes("quota")) {
-      return {
-        status: 429,
-        message: "Limite de requisições por minuto atingido temporariamente. Aguarde 30 a 60 segundos e tente novamente.",
-      };
-    }
-
-    if (rawMsg.includes("503") || rawMsg.includes("high demand") || rawMsg.includes("UNAVAILABLE")) {
-      return {
-        status: 503,
-        message: "Os servidores do Gemini estão com pico de demanda temporária no momento. Aguarde alguns instantes e tente novamente.",
-      };
-    }
-
-    return {
-      status: 500,
-      message: "Instabilidade temporária na conexão com a IA. Por favor, tente novamente.",
-    };
-  }
 
   // AI Meliponicultor Advisor endpoint (Zero-cost offline knowledge engine — no external Gemini API billing)
   app.post("/api/gemini/advisor", async (req, res) => {

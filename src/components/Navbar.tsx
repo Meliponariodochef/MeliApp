@@ -25,10 +25,17 @@ import {
   X,
   ChevronRight,
   SlidersHorizontal,
-  ChevronLeft
+  ChevronLeft,
+  ExternalLink
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
+import {
+  PARTNER_CTA_ARIA_LABEL,
+  PARTNER_CTA_LABEL,
+  PARTNER_WHATSAPP_URL,
+} from '../utils/partnerWhatsApp';
+import { PartnerWhatsAppIcon } from './PartnerWhatsAppIcon';
 
 interface NavbarProps {
   activeTab: string;
@@ -90,7 +97,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   urgentAlertsCount,
   pendingRemindersCount = 0,
 }) => {
-  const { currentUser, userProfile, isAdmin, openAuthModal, openProfileModal, logout } = useAuth();
+  const { currentUser, userProfile, isAdmin, isDemo, openAuthModal, openProfileModal, logout } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -177,7 +184,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Marketplace Button (next to MeliBot IA) */}
             <button
               onClick={() => handleSelectTab('marketplace')}
-              title="Loja Oficial • Comércio de colônias, matrizes e caixas"
+              title="Loja de indicações e afiliados • Equipamentos, insumos, plantas e livros para meliponicultura"
+              aria-label="Loja de indicações e afiliados • Equipamentos, insumos, plantas e livros para meliponicultura"
               className={`flex items-center space-x-1 sm:space-x-1.5 px-1.5 sm:px-3 py-1.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-bold shadow-xs transition-all transform hover:scale-[1.02] border cursor-pointer ${
                 activeTab === 'marketplace'
                   ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-emerald-950 border-amber-300 shadow-sm'
@@ -251,6 +259,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <Crown className="w-3 h-3 text-amber-400" />
                       ) : (
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                      )}
+                      {isDemo && (
+                        <span className="ml-0.5 px-1.5 py-0.2 rounded bg-amber-400 text-stone-950 text-[9px] font-black uppercase tracking-wider">
+                          Demo
+                        </span>
                       )}
                     </div>
                   </div>
@@ -363,6 +376,19 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             );
           })}
+
+          <a
+            href={PARTNER_WHATSAPP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={PARTNER_CTA_ARIA_LABEL}
+            title="Abrir WhatsApp para conversar sobre parceria na vitrine do MelichefApp"
+            className="snap-center flex items-center space-x-1.5 px-3 py-1.5 min-h-[36px] sm:min-h-[38px] rounded-lg sm:rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer bg-emerald-800/90 hover:bg-emerald-700 text-emerald-50 border border-emerald-500/60 shadow-xs"
+          >
+            <PartnerWhatsAppIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-emerald-200" />
+            <span className="tracking-tight">{PARTNER_CTA_LABEL}</span>
+            <ExternalLink className="w-3 h-3 shrink-0 text-emerald-200/90" aria-hidden="true" />
+          </a>
         </div>
       </div>
 
@@ -459,12 +485,44 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </div>
                 </div>
               ))}
+
+              {/* Parcerias — link externo para WhatsApp */}
+              <div className="space-y-1.5">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-emerald-400/90 px-2">
+                  Parcerias
+                </h3>
+                <a
+                  href={PARTNER_WHATSAPP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={PARTNER_CTA_ARIA_LABEL}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="w-full min-h-[52px] flex items-center justify-between p-2.5 rounded-xl text-left transition-all cursor-pointer bg-emerald-900/75 hover:bg-emerald-800 text-white border border-emerald-600/70"
+                >
+                  <div className="flex items-center space-x-3 min-w-0">
+                    <div className="p-2 rounded-lg shrink-0 bg-emerald-950 text-emerald-300 border border-emerald-700/70">
+                      <PartnerWhatsAppIcon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs font-extrabold text-white block truncate">
+                        {PARTNER_CTA_LABEL}
+                      </span>
+                      <p className="text-[10px] text-emerald-100/90 truncate">
+                        Vende para meliponicultura? Fale no WhatsApp para avaliação
+                      </p>
+                    </div>
+                  </div>
+                  <ExternalLink className="w-4 h-4 text-emerald-200 shrink-0 ml-2" aria-hidden="true" />
+                </a>
+              </div>
             </div>
 
             {/* Quick Actions Footer inside Mobile Drawer */}
             <div className="mt-4 pt-3 border-t border-stone-800 grid grid-cols-2 gap-2">
               <button
                 onClick={() => handleSelectTab('marketplace')}
+                title="Loja de indicações e afiliados • Equipamentos, insumos, plantas e livros para meliponicultura"
+                aria-label="Loja de indicações e afiliados • Equipamentos, insumos, plantas e livros para meliponicultura"
                 className={`flex items-center justify-center space-x-1.5 font-bold p-2.5 rounded-xl text-xs shadow-sm cursor-pointer border ${
                   activeTab === 'marketplace'
                     ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-emerald-950 border-amber-300'

@@ -118,7 +118,7 @@ export const SpeciesImage: React.FC<SpeciesImageProps> = ({
     if (activeMode === 'diagram') {
       return species.images?.guide?.credit || species.guidePhotoCredit || 'Foto: Guia Morfológico e Diagnóstico Taxonômico';
     }
-    return species.images?.worker?.credit || species.photoCredit || 'Foto: Guia SEAPI/DDPA RS & Embrapa';
+    return species.images?.worker?.credit || species.photoCredit || 'Foto: Acervo Fotográfico de Referência';
   })();
 
   return (

@@ -1,49 +1,91 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Helper function to check authentication
+
+    // Helper: signed-in Firebase Auth user
     function isAuthenticated() {
       return request.auth != null;
     }
-    
-    // Helper function to check owner of user profile or subcollections
+
+    // Helper: owner of /users/{userId}
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
-    
-    // Helper function to check if current user is admin
+
+    // Helper: verified administrator (Chef André) or admin-flagged user doc
     function isAdmin() {
       return isAuthenticated() && (
-        request.auth.token.email == 'andreneutz@gmail.com' ||
+        (request.auth.token.email == 'andreneutz@gmail.com' &&
+         request.auth.token.email_verified == true) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
       );
     }
-    
-    // User profile document and all user isolated subcollections
+
+    // User profile: owner or admin read; prevent non-admin role self-escalation
     match /users/{userId} {
-      allow read: if isAuthenticated() || isOwner(userId);
-      allow create, update: if isOwner(userId) || isAdmin() || (isAuthenticated() && request.auth.uid == userId);
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAdmin() || (
+        isOwner(userId) &&
+        request.resource.data.uid == userId &&
+        request.resource.data.role == 'meliponicultor'
+      );
+      allow update: if isAdmin() || (
+        isOwner(userId) &&
+        (!('uid' in resource.data) || request.resource.data.uid == resource.data.uid) &&
+        (
+          ('role' in resource.data && request.resource.data.role == resource.data.role) ||
+          (!('role' in resource.data) && (!('role' in request.resource.data) || request.resource.data.role == 'meliponicultor'))
+        )
+      );
       allow delete: if isAdmin() || isOwner(userId);
-      
-      // User isolated subcollections (meliponaries, hives, harvests, inspections, feedings, divisions, traps, reminders, flora, etc.)
-      match /{allSubcollections=**} {
-        allow read, write: if isOwner(userId) || (isAuthenticated() && request.auth.uid == userId) || isAdmin();
+
+      // Flora catalog subcollection: readable by owner/admin, writable ONLY by admin
+      match /flora/{floraId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create, update, delete: if isAdmin();
+      }
+
+      // Meliponicultor personal data subcollections: owner or admin
+      match /meliponaries/{itemId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+      match /hives/{itemId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+      match /harvests/{itemId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+      match /inspections/{itemId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+      match /feedings/{itemId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+      match /divisions/{itemId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+      match /traps/{itemId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+      match /reminders/{itemId} {
+        allow read, write: if isOwner(userId) || isAdmin();
       }
     }
-    
-    // Connection health check
-    match /test/{id} {
-      allow read, write: if true;
+
+    // Marketplace catalog: public read, admin-only write/sync/delete
+    match /marketplace_items/{itemId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
     }
 
-    // Marketplace catalog - Read by everyone, write allowed for seamless management
-    match /marketplace_items/{itemId} {
-      allow read, write: if true;
+    // Connection health check (read-only)
+    match /test/{id} {
+      allow read: if true;
+      allow write: if false;
     }
-    
-    // Default fallback
+
+    // Default deny everything else
     match /{document=**} {
       allow read, write: if false;
     }

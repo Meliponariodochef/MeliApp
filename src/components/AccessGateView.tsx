@@ -20,9 +20,16 @@ import {
   Box,
   QrCode,
   Shield,
-  HelpCircle
+  HelpCircle,
+  ExternalLink
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  PARTNER_CTA_ARIA_LABEL,
+  PARTNER_CTA_LABEL,
+  PARTNER_WHATSAPP_URL,
+} from '../utils/partnerWhatsApp';
+import { PartnerWhatsAppIcon } from './PartnerWhatsAppIcon';
 
 export const AccessGateView: React.FC = () => {
   const { login, register, loginWithGoogle, loginAsDemoUser, resetPassword, loading } = useAuth();
@@ -210,9 +217,21 @@ export const AccessGateView: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center shrink-0">
-            <span className="inline-flex items-center space-x-1 bg-stone-800/90 text-stone-300 text-[10px] sm:text-xs px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-stone-700">
-              <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400 shrink-0" />
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href={PARTNER_WHATSAPP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={PARTNER_CTA_ARIA_LABEL}
+              title="Abrir WhatsApp para conversar sobre parceria na vitrine do MelichefApp"
+              className="inline-flex items-center space-x-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3.5 py-2 rounded-lg sm:rounded-xl border border-emerald-500/70 transition-colors cursor-pointer min-h-[38px]"
+            >
+              <PartnerWhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
+              <span>{PARTNER_CTA_LABEL}</span>
+              <ExternalLink className="w-3 h-3 shrink-0 opacity-90" aria-hidden="true" />
+            </a>
+            <span className="hidden sm:inline-flex items-center space-x-1 bg-stone-800/90 text-stone-300 text-xs px-3 py-2 rounded-xl border border-stone-700">
+              <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span className="font-medium">Acesso Restrito</span>
             </span>
           </div>
@@ -595,8 +614,11 @@ export const AccessGateView: React.FC = () => {
 
               {/* Fast Test & Demo Access */}
               <div className="mt-4 pt-3 border-t border-stone-800/80">
-                <p className="text-[10px] uppercase tracking-wider text-stone-500 font-bold text-center mb-2">
-                  Acesso Instantâneo para Demonstração / Testes
+                <p className="text-[10px] uppercase tracking-wider text-amber-400/90 font-bold text-center mb-1">
+                  Modo Demonstração (Acesso Local de Teste)
+                </p>
+                <p className="text-[10px] text-stone-400 text-center mb-2">
+                  Sessões de demonstração salvam dados apenas neste navegador.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
@@ -605,7 +627,7 @@ export const AccessGateView: React.FC = () => {
                     className="flex items-center justify-center space-x-1.5 py-2 px-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-emerald-300 border border-stone-700/80 text-[11px] font-bold transition-all cursor-pointer hover:border-emerald-500/50"
                   >
                     <span>🧪</span>
-                    <span className="truncate">Novo Meliponicultor</span>
+                    <span className="truncate">Demo: Novo Meliponicultor</span>
                   </button>
                   <button
                     type="button"
@@ -613,7 +635,7 @@ export const AccessGateView: React.FC = () => {
                     className="flex items-center justify-center space-x-1.5 py-2 px-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-300 border border-stone-700/80 text-[11px] font-bold transition-all cursor-pointer hover:border-amber-500/50"
                   >
                     <span>👑</span>
-                    <span className="truncate">Administrador</span>
+                    <span className="truncate">Demo: Admin (Chef André)</span>
                   </button>
                 </div>
               </div>

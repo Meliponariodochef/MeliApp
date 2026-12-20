@@ -19,14 +19,16 @@
     },
     "MarketplaceProduct": {
       "title": "Produto do Marketplace",
-      "description": "Itens, mudas, caixas, enxames e materiais gerenciados pelo administrador",
+      "description": "Itens, mudas, caixas e materiais gerenciados pelo administrador",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
         "title": { "type": "string" },
         "category": { "type": "string" },
         "priceBrl": { "type": "number" },
+        "priceCheckedAt": { "type": "string" },
         "originalPriceBrl": { "type": "number" },
+        "originalPriceCheckedAt": { "type": "string" },
         "unit": { "type": "string" },
         "sellerName": { "type": "string" },
         "sellerCityState": { "type": "string" },
@@ -34,16 +36,22 @@
         "sellerEmail": { "type": "string" },
         "description": { "type": "string" },
         "imageUrl": { "type": "string" },
+        "shippingOrigin": { "type": "string", "enum": ["nacional", "internacional"] },
+        "estimatedDelivery": { "type": "string" },
+        "status": { "type": "string", "enum": ["ativo", "rascunho", "oculto"] },
+        "isApisAdapted": { "type": "boolean" },
+        "apisAdaptationNote": { "type": "string" },
+        "curationEvidence": { "type": "string" },
         "condition": { "type": "string" },
-        "deliveryOptions": { "type": "array" },
         "isAffiliate": { "type": "boolean" },
         "affiliatePlatform": { "type": "string" },
         "affiliateUrl": { "type": "string" },
         "discountCoupon": { "type": "string" },
         "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
         "createdBy": { "type": "string" }
       },
-      "required": ["title", "category", "priceBrl"]
+      "required": ["title", "category"]
     },
     "UserHive": {
       "title": "Colmeia do Usuário",
@@ -94,7 +102,7 @@
         "description": "Lembretes e tarefas do usuário"
       },
       "/users/{userId}/flora/{id}": {
-        "description": "Espécies da flora personalizadas pelo usuário"
+        "description": "Espécies da flora (leitura pelo usuário/admin; escrita exclusiva do administrador)"
       },
       "/marketplace_items/{id}": {
         "schema": "MarketplaceProduct",

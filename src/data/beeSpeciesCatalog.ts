@@ -1,4 +1,5 @@
 import { BeeSpecies } from '../types';
+import { ITV_BEE_SPECIES } from './itvSpeciesCatalog';
 
 export const COMPREHENSIVE_BEE_SPECIES: BeeSpecies[] = [
   {
@@ -70,8 +71,8 @@ export const COMPREHENSIVE_BEE_SPECIES: BeeSpecies[] = [
         "alt": "Estrutura e entrada de Jataí"
       }
     },
-    "sourceCredit": "Guia SEAPI/DDPA RS (2023), Embrapa & A.B.E.L.H.A.",
-    "literatureReference": "WITTER, S. et al. SEAPI/DDPA, 2023. p. 60-61, 102-103; ALVES et al. A.B.E.L.H.A., 2017; FRANCISCO et al., 2014."
+    "sourceCredit": "Guia SEAPI/DDPA RS (2023), Embrapa, A.B.E.L.H.A. & Guia ITV (2019)",
+    "literatureReference": "WITTER, S. et al. SEAPI/DDPA, 2023. p. 60-61, 102-103; COSTA, L. Guia ITV, 2019. p. 68-69; ALVES et al. A.B.E.L.H.A., 2017."
   },
   {
     "id": "jatai_fiebrigi",
@@ -574,8 +575,8 @@ export const COMPREHENSIVE_BEE_SPECIES: BeeSpecies[] = [
         "alt": "Estrutura e entrada de Tubuna"
       }
     },
-    "sourceCredit": "Guia SEAPI/DDPA RS (2023) & Embrapa",
-    "literatureReference": "WITTER, S. et al. SEAPI/DDPA, 2023. p. 70-71, 104-105; ENGEL, 2022c; NOGUEIRA-NETO, 1970."
+    "sourceCredit": "Guia SEAPI/DDPA RS (2023), Embrapa & Guia ITV (2019)",
+    "literatureReference": "WITTER, S. et al. SEAPI/DDPA, 2023. p. 70-71, 104-105; COSTA, L. Guia ITV, 2019. p. 52-53; ENGEL, 2022c; NOGUEIRA-NETO, 1970."
   },
   {
     "id": "canudo",
@@ -790,8 +791,8 @@ export const COMPREHENSIVE_BEE_SPECIES: BeeSpecies[] = [
         "alt": "Estrutura e entrada de Borá / Vorá / Jataízão"
       }
     },
-    "sourceCredit": "Guia SEAPI/DDPA RS (2023) & Embrapa",
-    "literatureReference": "WITTER, S. et al. SEAPI/DDPA, 2023. p. 54-57; NOGUEIRA et al., 2022; DUARTE & SOARES, 2016."
+    "sourceCredit": "Guia SEAPI/DDPA RS (2023), Embrapa & Guia ITV (2019)",
+    "literatureReference": "WITTER, S. et al. SEAPI/DDPA, 2023. p. 54-57; COSTA, L. Guia ITV, 2019. p. 30-31 (fenda em boca semi-fechada, ~8 mm na Amazônia); NOGUEIRA et al., 2022."
   },
   {
     "id": "mirim_droriana",
@@ -1012,13 +1013,13 @@ export const COMPREHENSIVE_BEE_SPECIES: BeeSpecies[] = [
   {
     "id": "iratim",
     "popularName": "Iratim / Abelha-Limão",
-    "scientificName": "Lestrimelitta sulina Marchi & Melo, 2006 / L. limao",
+    "scientificName": "Lestrimelitta sulina Marchi & Melo, 2006",
     "group": "trigona",
-    "recommendedBoxModel": "Não criada comercialmente (espécie cleptobiótica)",
-    "honeyYieldPerYear": "Não explorada (pilhadora)",
+    "recommendedBoxModel": "Não recomendada para criação (espécie cleptoparasita obrigatória)",
+    "honeyYieldPerYear": "Não produz mel para consumo (cleptoparasita)",
     "aggressiveness": "Defensiva",
     "difficulty": "Avançada",
-    "description": "Espécie cleptobiótica (pilhadora obrigatória). Corpo preto brilhante (6 a 7 mm) sem corbícula nas pernas posteriores. Exala forte odor de citral/limão para desorientar colmeias atacadas. Entrada com projeções em estalactites.",
+    "description": "Espécie cleptoparasita (pilhadora obrigatória). Corpo preto brilhante (6 a 7 mm) sem corbícula nas pernas posteriores. Exala forte odor de citral/limão para desorientar colmeias atacadas. Entrada com projeções em estalactites. Nota taxonômica: registros históricos agrupavam L. sulina e L. limao s. lat. — delimitação de distribuição a verificar.",
     "honeyMoistureRange": "Variável",
     "avatarBg": "bg-yellow-200 dark:bg-yellow-900/60 text-yellow-950 dark:text-yellow-100 border-yellow-400 dark:border-yellow-700",
     "region": "Sul, Sudeste, Centro-Oeste e Norte",
@@ -1042,7 +1043,7 @@ export const COMPREHENSIVE_BEE_SPECIES: BeeSpecies[] = [
       ]
     },
     "nome_popular": "Iratim / Abelha-Limão",
-    "nome_cientifico": "Lestrimelitta sulina Marchi & Melo, 2006 / L. limao",
+    "nome_cientifico": "Lestrimelitta sulina Marchi & Melo, 2006",
     "url_foto_especie": "/species/iratim_worker.jpg",
     "url_foto_entrada": "/species/iratim_entry.jpg",
     "guideImageUrl": "/species/iratim_worker.jpg",
@@ -1054,7 +1055,7 @@ export const COMPREHENSIVE_BEE_SPECIES: BeeSpecies[] = [
         "fallbackUrl": "https://static.inaturalist.org/photos/252655724/large.jpeg",
         "credit": "Foto: Karyne Mello Sarmento (Operárias saqueadoras - Guia SEAPI/DDPA RS)",
         "title": "Operária de Iratim / Abelha-Limão",
-        "alt": "Operária de Iratim / Abelha-Limão (Lestrimelitta sulina Marchi & Melo, 2006 / L. limao)"
+        "alt": "Operária de Iratim / Abelha-Limão (Lestrimelitta sulina Marchi & Melo, 2006)"
       },
       "entry": {
         "url": "/species/iratim_entry.jpg",
@@ -1372,7 +1373,7 @@ export const COMPREHENSIVE_BEE_SPECIES: BeeSpecies[] = [
   {
     "id": "tiuba",
     "popularName": "Tiúba / Uruçu-Cinzenta",
-    "scientificName": "Melipona compressipes fasciculata Smith, 1854",
+    "scientificName": "Melipona fasciculata Smith, 1854",
     "group": "melipona",
     "recommendedBoxModel": "INPA (18x18 ou 20x20 cm)",
     "honeyYieldPerYear": "3.0 a 8.0 Litros/ano",
@@ -1391,8 +1392,8 @@ export const COMPREHENSIVE_BEE_SPECIES: BeeSpecies[] = [
     "nestImageUrl": "/species/tiuba_entry.jpg",
     "photoCredit": "Foto: Cristiano Menezes (Embrapa Amazônia / Meio Ambiente)",
     "entryPhotoCredit": "Foto: Giorgio Cristino Venturieri (Embrapa Amazônia Oriental)",
-    "morphologyNotes": "Corpo com 10 mm, coloração predominantemente cinzenta e pilosidade esbranquiçada/acinzentada no tórax.",
-    "nestEntranceNotes": "Entrada central de barro estriado.",
+    "morphologyNotes": "Abelhas grandes (10–12 mm), coloração predominantemente acinzentada, segmentos abdominais com faixas esbranquiçadas (contínuas ou interrompidas), pilosidade esbranquiçada abundante pelo corpo e pilosidade avermelhada junto à inserção das asas (Guia ITV, 2019).",
+    "nestEntranceNotes": "Orifício central circundado por projeções radiais de barro com resinas; em alguns casos forma tubo curto ornamentado nas bordas (Guia ITV, 2019).",
     "similarSpeciesDiff": {
       "compareWith": "Uruçu Nordestina",
       "description": "Tiúba é acinzentada, enquanto a Uruçu Nordestina é dourada-amarela.",
@@ -1402,7 +1403,7 @@ export const COMPREHENSIVE_BEE_SPECIES: BeeSpecies[] = [
       ]
     },
     "nome_popular": "Tiúba / Uruçu-Cinzenta",
-    "nome_cientifico": "Melipona compressipes fasciculata Smith, 1854",
+    "nome_cientifico": "Melipona fasciculata Smith, 1854",
     "url_foto_especie": "/species/tiuba_worker.jpg",
     "url_foto_entrada": "/species/tiuba_entry.jpg",
     "guideImageUrl": "/species/tiuba_worker.jpg",
@@ -1414,7 +1415,7 @@ export const COMPREHENSIVE_BEE_SPECIES: BeeSpecies[] = [
         "fallbackUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/482188721/large.jpeg",
         "credit": "Foto: Cristiano Menezes (Embrapa Amazônia / Meio Ambiente)",
         "title": "Operária de Tiúba / Uruçu-Cinzenta",
-        "alt": "Operária de Tiúba / Uruçu-Cinzenta (Melipona compressipes fasciculata Smith, 1854)"
+        "alt": "Operária de Tiúba / Uruçu-Cinzenta (Melipona fasciculata Smith, 1854)"
       },
       "entry": {
         "url": "/species/tiuba_entry.jpg",
@@ -1438,8 +1439,8 @@ export const COMPREHENSIVE_BEE_SPECIES: BeeSpecies[] = [
         "alt": "Estrutura e entrada de Tiúba / Uruçu-Cinzenta"
       }
     },
-    "sourceCredit": "EMBRAPA Meio Ambiente & Associação A.B.E.L.H.A.",
-    "literatureReference": "VENTURIERI, G. C. (2008). Criação de Abelhas Indígenas Sem Ferrão. Embrapa Amazônia Oriental."
+    "sourceCredit": "EMBRAPA Meio Ambiente, Associação A.B.E.L.H.A. & Guia ITV (2019)",
+    "literatureReference": "VENTURIERI, G. C. (2008). Embrapa Amazônia Oriental; COSTA, L. Guia ITV, 2019. p. 14-15 (Melipona fasciculata)."
   },
   {
     "id": "bugia",
@@ -1605,8 +1606,8 @@ export const COMPREHENSIVE_BEE_SPECIES: BeeSpecies[] = [
     "nestImageUrl": "/species/lambe_olhos_entry.jpg",
     "photoCredit": "Foto: Cristiano Menezes (Embrapa) & Guia SEAPI/DDPA RS",
     "entryPhotoCredit": "Foto: Cristiano Menezes (Embrapa - Tubo capilar diminuto)",
-    "morphologyNotes": "Diminuto porte (1,5-2,0 mm) com coloração castanho-escura e asas hialinas.",
-    "nestEntranceNotes": "Orifício minúsculo de cera escura.",
+    "morphologyNotes": "Diminuto porte (1,5–2,5 mm) com coloração preta ou marrom-escura e asas hialinas (Guia ITV, 2019).",
+    "nestEntranceNotes": "Pequeno tubo de cerúmen marrom circundado por gotas de resina protetora contra formigas (Guia ITV, 2019).",
     "similarSpeciesDiff": {
       "compareWith": "Mirim-Mosquito",
       "description": "Extremamente pequena (1,5 mm), sendo a menor abelha sem ferrão da região.",
@@ -1651,8 +1652,8 @@ export const COMPREHENSIVE_BEE_SPECIES: BeeSpecies[] = [
         "alt": "Estrutura e entrada de Lambe-Olhos"
       }
     },
-    "sourceCredit": "Guia SEAPI/DDPA RS (2023) & Embrapa",
-    "literatureReference": "PEDRO, S. R. M. & CAMARGO, J. M. F. (2009). Neotropical Meliponini: Leurotrigona. Zootaxa."
+    "sourceCredit": "Guia SEAPI/DDPA RS (2023), Embrapa & Guia ITV (2019)",
+    "literatureReference": "PEDRO, S. R. M. & CAMARGO, J. M. F. (2009). Zootaxa; COSTA, L. Guia ITV, 2019. p. 78-79."
   },
   {
     "id": "mombuca",
@@ -1676,8 +1677,8 @@ export const COMPREHENSIVE_BEE_SPECIES: BeeSpecies[] = [
     "nestImageUrl": "/species/mombuca_entry.jpg",
     "photoCredit": "Foto: Cristiano Menezes (Embrapa Meio Ambiente)",
     "entryPhotoCredit": "Foto: Cristiano Menezes (Entrada tubular escura em tronco)",
-    "morphologyNotes": "Corpo de 7 mm com cabeça desproporcionalmente volumosa e asas amareladas/âmbar.",
-    "nestEntranceNotes": "Orifício em fenda protegido por resinas vegetais.",
+    "morphologyNotes": "Abelhas robustas (7–9 mm) com cabeça mais larga que o tórax, coloração predominantemente preta/marrom-escura e asas âmbar. Na Amazônia, pode haver operárias claras (como C. femorata) e escuras na mesma colônia (Guia ITV, 2019).",
+    "nestEntranceNotes": "Pequeno orifício delimitado com resinas, normalmente apresentando uma 'rampa' logo abaixo da abertura de entrada e saída (Guia ITV, 2019).",
     "similarSpeciesDiff": {
       "compareWith": "Borá",
       "description": "Mombuca tem cabeça muito grande e asas de cor âmbar vivo.",
@@ -1722,7 +1723,8 @@ export const COMPREHENSIVE_BEE_SPECIES: BeeSpecies[] = [
         "alt": "Estrutura e entrada de Mombuca / Abelha-Cabeçuda"
       }
     },
-    "sourceCredit": "EMBRAPA & Associação A.B.E.L.H.A.",
-    "literatureReference": "SILVEIRA, MELO & ALMEIDA (2002); Associação A.B.E.L.H.A. (abelha.org.br)"
-  }
+    "sourceCredit": "EMBRAPA, Associação A.B.E.L.H.A. & Guia ITV (2019)",
+    "literatureReference": "SILVEIRA, MELO & ALMEIDA (2002); COSTA, L. Guia ITV, 2019. p. 48-49 (Mumbuca-preta); Associação A.B.E.L.H.A."
+  },
+  ...ITV_BEE_SPECIES
 ];

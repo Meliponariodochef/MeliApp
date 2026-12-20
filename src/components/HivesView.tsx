@@ -1,13 +1,26 @@
-import React, { useState } from 'react';
-import { Box, Plus, Search, Filter, QrCode, Calendar, AlertCircle, Edit2, Trash2, MapPin, Navigation, ShieldCheck, Crown, Bell, ExternalLink, Info, Camera, Image as ImageIcon, Upload, X, Sparkles } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Box, Plus, Search, Filter, QrCode, Calendar, AlertCircle, AlertTriangle, Edit2, Trash2, MapPin, Navigation, ShieldCheck, ShieldAlert, Crown, Bell, ExternalLink, Info, Camera, Image as ImageIcon, Upload, X, Sparkles } from 'lucide-react';
 import { Hive, Meliponary, BeeSpecies } from '../types';
 import { handleImageError } from '../utils/imageFallback';
+import { HiveRegistrationSafetyModal } from './HiveRegistrationSafetyModal';
+import {
+  EvaluatedBeeSpecies,
+  MANAGEMENT_SAFETY_META,
+  evaluateBeeSpecies,
+  isSpeciesBlockedForCommonHive,
+  loadSpeciesBiologicalOverrides,
+  requiresHiveSafetyConfirmation,
+  validateHiveSpeciesRegistration,
+} from '../utils/biologicalAudit';
 
 interface HivesViewProps {
   hives: Hive[];
   meliponaries: Meliponary[];
   speciesList: BeeSpecies[];
   selectedMeliponaryId?: string;
+  preselectedSpeciesId?: string | null;
+  preselectedSpeciesConfirmed?: boolean;
+  onConsumePreselectedSpecies?: () => void;
   onAddHive: (h: Omit<Hive, 'id' | 'qrCodeId'>) => void;
   onUpdateHive: (h: Hive) => void;
   onDeleteHive: (id: string) => void;
@@ -27,6 +40,9 @@ export const HivesView: React.FC<HivesViewProps> = ({
   meliponaries,
   speciesList,
   selectedMeliponaryId,
+  preselectedSpeciesId,
+  preselectedSpeciesConfirmed = false,
+  onConsumePreselectedSpecies,
   onAddHive,
   onUpdateHive,
   onDeleteHive,
@@ -42,11 +58,64 @@ export const HivesView: React.FC<HivesViewProps> = ({
   const [editingHive, setEditingHive] = useState<Hive | null>(null);
   const [viewingHive, setViewingHive] = useState<Hive | null>(null);
   const [gettingGps, setGettingGps] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [safetyModalSpecies, setSafetyModalSpecies] = useState<EvaluatedBeeSpecies | null>(null);
+  const [pendingSubmitPayload, setPendingSubmitPayload] = useState<{
+    mode: 'add' | 'edit';
+    data: Omit<Hive, 'id' | 'qrCodeId'>;
+    editingTarget: Hive | null;
+  } | null>(null);
+  const [confirmedSpeciesIdForModal, setConfirmedSpeciesIdForModal] = useState<string | null>(null);
+
+  const evaluatedSpeciesList = useMemo<EvaluatedBeeSpecies[]>(() => {
+    const overrides = loadSpeciesBiologicalOverrides();
+    return speciesList.map((sp) => evaluateBeeSpecies(sp, overrides[sp.id]));
+  }, [speciesList]);
+
+  const evaluatedById = useMemo(() => {
+    const map = new Map<string, EvaluatedBeeSpecies>();
+    evaluatedSpeciesList.forEach((sp) => map.set(sp.id, sp));
+    return map;
+  }, [evaluatedSpeciesList]);
+
+  const groupedSpeciesForForm = useMemo(() => {
+    const docile: EvaluatedBeeSpecies[] = [];
+    const defensive: EvaluatedBeeSpecies[] = [];
+    const blocked: EvaluatedBeeSpecies[] = [];
+
+    evaluatedSpeciesList.forEach((sp) => {
+      if (isSpeciesBlockedForCommonHive(sp)) {
+        blocked.push(sp);
+      } else if (sp.managementSafety === 'defensiva_experiente') {
+        defensive.push(sp);
+      } else {
+        docile.push(sp);
+      }
+    });
+
+    const sortByName = (a: EvaluatedBeeSpecies, b: EvaluatedBeeSpecies) =>
+      a.popularName.localeCompare(b.popularName);
+
+    return {
+      docile: docile.sort(sortByName),
+      defensive: defensive.sort(sortByName),
+      blocked: blocked.sort(sortByName),
+    };
+  }, [evaluatedSpeciesList]);
+
+  const defaultSafeSpeciesId = useMemo(() => {
+    return (
+      groupedSpeciesForForm.docile.find((s) => s.id === 'jatai')?.id ||
+      groupedSpeciesForForm.docile[0]?.id ||
+      evaluatedSpeciesList.find((s) => !isSpeciesBlockedForCommonHive(s))?.id ||
+      'jatai'
+    );
+  }, [groupedSpeciesForForm, evaluatedSpeciesList]);
 
   const [formData, setFormData] = useState<Omit<Hive, 'id' | 'qrCodeId'>>({
     code: '',
     meliponaryId: meliponaries[0]?.id || '',
-    speciesId: speciesList[0]?.id || 'jatai',
+    speciesId: defaultSafeSpeciesId,
     boxModel: 'INPA',
     acquisitionType: 'Divisão',
     installationDate: new Date().toISOString().split('T')[0],
@@ -62,6 +131,39 @@ export const HivesView: React.FC<HivesViewProps> = ({
     imageUrl: '',
   });
 
+  // Open new hive modal pre-filled when coming from the Species Guide / Detail / Comparator
+  useEffect(() => {
+    if (!preselectedSpeciesId) return;
+    const validation = validateHiveSpeciesRegistration(preselectedSpeciesId, speciesList);
+    if (validation.allowed) {
+      setEditingHive(null);
+      setFormError(null);
+      setConfirmedSpeciesIdForModal(preselectedSpeciesConfirmed ? preselectedSpeciesId : null);
+      setFormData({
+        code: '',
+        meliponaryId: meliponaries[0]?.id || '',
+        speciesId: preselectedSpeciesId,
+        boxModel: 'INPA',
+        acquisitionType: 'Divisão',
+        installationDate: new Date().toISOString().split('T')[0],
+        locationDetails: '',
+        gpsCoordinates: undefined,
+        queenStatus: 'Fecundada',
+        treatmentNotes: '',
+        strength: 4,
+        status: 'Ativa',
+        lastInspectionDate: '',
+        nextFeedingDate: '',
+        notes: '',
+        imageUrl: '',
+      });
+      setIsModalOpen(true);
+    }
+    onConsumePreselectedSpecies?.();
+  }, [preselectedSpeciesId, preselectedSpeciesConfirmed, speciesList, meliponaries, onConsumePreselectedSpecies]);
+
+  const selectedFormSpecies = evaluatedById.get(formData.speciesId);
+
   const filteredHives = hives.filter((hive) => {
     const matchesSearch = hive.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (hive.notes && hive.notes.toLowerCase().includes(searchTerm.toLowerCase())) ||
@@ -76,10 +178,12 @@ export const HivesView: React.FC<HivesViewProps> = ({
 
   const handleOpenAdd = () => {
     setEditingHive(null);
+    setFormError(null);
+    setConfirmedSpeciesIdForModal(null);
     setFormData({
       code: '',
       meliponaryId: meliponaries[0]?.id || '',
-      speciesId: speciesList[0]?.id || 'jatai',
+      speciesId: defaultSafeSpeciesId,
       boxModel: 'INPA',
       acquisitionType: 'Divisão',
       installationDate: new Date().toISOString().split('T')[0],
@@ -99,6 +203,8 @@ export const HivesView: React.FC<HivesViewProps> = ({
 
   const handleOpenEdit = (hive: Hive) => {
     setEditingHive(hive);
+    setFormError(null);
+    setConfirmedSpeciesIdForModal(hive.speciesId);
     setFormData({
       code: hive.code,
       meliponaryId: hive.meliponaryId,
@@ -149,29 +255,69 @@ export const HivesView: React.FC<HivesViewProps> = ({
           setGettingGps(false);
         },
         (error) => {
-          alert(`Não foi possível obter a localização via GPS: ${error.message}`);
+          setFormError(`Não foi possível obter a localização via GPS: ${error.message}`);
           setGettingGps(false);
         },
         { enableHighAccuracy: true, timeout: 10000 }
       );
     } else {
-      alert('Geolocalização não é suportada por este navegador.');
+      setFormError('Geolocalização não é suportada por este navegador.');
     }
+  };
+
+  const commitHiveSave = (
+    mode: 'add' | 'edit',
+    data: Omit<Hive, 'id' | 'qrCodeId'>,
+    editingTarget: Hive | null
+  ) => {
+    if (mode === 'edit' && editingTarget) {
+      onUpdateHive({
+        ...editingTarget,
+        ...data,
+      });
+    } else {
+      onAddHive(data);
+    }
+    setPendingSubmitPayload(null);
+    setSafetyModalSpecies(null);
+    setFormError(null);
+    setIsModalOpen(false);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.code) return;
+    if (!formData.code.trim()) return;
 
-    if (editingHive) {
-      onUpdateHive({
-        ...editingHive,
-        ...formData,
-      });
-    } else {
-      onAddHive(formData);
+    const validation = validateHiveSpeciesRegistration(formData.speciesId, speciesList, {
+      existingSpeciesId: editingHive?.speciesId,
+    });
+
+    if (!validation.allowed || !validation.evaluated) {
+      setFormError(
+        validation.reason ||
+          'Esta espécie está bloqueada para cadastro de colmeia comum por critérios de segurança biológica.'
+      );
+      return;
     }
-    setIsModalOpen(false);
+
+    const speciesChanged = !editingHive || editingHive.speciesId !== formData.speciesId;
+    const needsSafetyModal =
+      validation.requiresConfirmation &&
+      speciesChanged &&
+      confirmedSpeciesIdForModal !== formData.speciesId;
+
+    if (needsSafetyModal) {
+      setFormError(null);
+      setPendingSubmitPayload({
+        mode: editingHive ? 'edit' : 'add',
+        data: { ...formData },
+        editingTarget: editingHive,
+      });
+      setSafetyModalSpecies(validation.evaluated);
+      return;
+    }
+
+    commitHiveSave(editingHive ? 'edit' : 'add', formData, editingHive);
   };
 
   return (
@@ -185,7 +331,7 @@ export const HivesView: React.FC<HivesViewProps> = ({
             <span>Registro de Colmeias Individuais</span>
           </h1>
           <p className="text-stone-500 text-sm mt-1">
-            Cadastro completo por ID de caixa, raça/espécie de abelha, localização GPS/manual, data de fundação, histórico de tratamentos e status da rainha.
+            Cadastro completo por ID de caixa, espécie de abelha sem ferrão, localização GPS/manual, data de fundação, histórico de tratamentos e status da rainha.
           </p>
         </div>
         <button
@@ -206,7 +352,7 @@ export const HivesView: React.FC<HivesViewProps> = ({
             <Search className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
             <input
               type="text"
-              placeholder="Buscar ID, raça, tratamento, local..."
+              placeholder="Buscar ID, espécie, tratamento, local..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-9 pr-3 py-2 rounded-xl border border-stone-300 focus:ring-2 focus:ring-amber-500 text-stone-800"
@@ -235,7 +381,7 @@ export const HivesView: React.FC<HivesViewProps> = ({
               onChange={(e) => setFilterSpecies(e.target.value)}
               className="w-full py-2 px-3 rounded-xl border border-stone-300 focus:ring-2 focus:ring-amber-500 text-stone-800"
             >
-              <option value="todos">Todas Raças / Espécies</option>
+              <option value="todos">Todas as Espécies</option>
               {speciesList.map((s) => (
                 <option key={s.id} value={s.id}>{s.popularName} ({s.scientificName})</option>
               ))}
@@ -347,12 +493,24 @@ export const HivesView: React.FC<HivesViewProps> = ({
                 </div>
 
                 {/* Overlaid Status Badge (Bottom Left) */}
-                <div className="absolute bottom-2 left-3">
+                <div className="absolute bottom-2 left-3 flex items-center gap-1.5 flex-wrap">
                   <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-md shadow-xs ${
                     hive.status === 'Ativa' ? 'bg-emerald-700 text-white' : 'bg-amber-700 text-white'
                   }`}>
                     {hive.status}
                   </span>
+                  {(() => {
+                    const ev = evaluatedById.get(hive.speciesId);
+                    if (!ev || !isSpeciesBlockedForCommonHive(ev)) return null;
+                    return (
+                      <span
+                        className="text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-xs bg-rose-700 text-white"
+                        title={ev.managementSafetyReason}
+                      >
+                        Espécie restrita (revisar)
+                      </span>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -362,7 +520,7 @@ export const HivesView: React.FC<HivesViewProps> = ({
                   
                   {/* Species / Bee Breed Title */}
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-stone-400 tracking-wider">Raça / Espécie:</span>
+                    <span className="text-[10px] uppercase font-bold text-stone-400 tracking-wider">Espécie:</span>
                     <h3 className="font-bold text-stone-900 text-base leading-tight">{species?.popularName}</h3>
                     <p className="text-xs text-stone-400 italic">{species?.scientificName}</p>
                   </div>
@@ -513,7 +671,7 @@ export const HivesView: React.FC<HivesViewProps> = ({
 
               <div className="grid grid-cols-2 gap-3 bg-stone-50 p-4 rounded-2xl border border-stone-200">
                 <div>
-                  <span className="text-stone-400 block font-medium">Raça / Espécie:</span>
+                  <span className="text-stone-400 block font-medium">Espécie:</span>
                   <strong className="text-stone-900 text-sm">
                     {speciesList.find(s => s.id === viewingHive.speciesId)?.popularName}
                   </strong>
@@ -742,18 +900,85 @@ export const HivesView: React.FC<HivesViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-stone-700 mb-1">Raça / Espécie de Abelha *</label>
+                  <label className="block font-semibold text-stone-700 mb-1">Espécie de Abelha Sem Ferrão *</label>
                   <select
                     value={formData.speciesId}
-                    onChange={(e) => setFormData({ ...formData, speciesId: e.target.value })}
+                    onChange={(e) => {
+                      setFormError(null);
+                      setFormData({ ...formData, speciesId: e.target.value });
+                    }}
                     className="w-full border border-stone-300 rounded-xl p-2.5 text-stone-800 focus:ring-2 focus:ring-amber-500 font-bold"
                   >
-                    {speciesList.map((s) => (
-                      <option key={s.id} value={s.id}>{s.popularName} ({s.scientificName})</option>
-                    ))}
+                    <optgroup label="Comuns / Dóceis">
+                      {groupedSpeciesForForm.docile.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.popularName} ({s.scientificName})
+                        </option>
+                      ))}
+                    </optgroup>
+
+                    <optgroup label="Defensivas — Manejo experiente (confirmação EPI obrigatória)">
+                      {groupedSpeciesForForm.defensive.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.popularName} ({s.scientificName}) — Defensiva
+                        </option>
+                      ))}
+                    </optgroup>
+
+                    <optgroup label="Bloqueadas para criação comum (cleptoparasitas / necrófagas / cáusticas)">
+                      {groupedSpeciesForForm.blocked.map((s) => {
+                        const isLegacyCurrent = editingHive?.speciesId === s.id;
+                        return (
+                          <option key={s.id} value={s.id} disabled={!isLegacyCurrent}>
+                            {s.popularName} ({s.scientificName}) — {MANAGEMENT_SAFETY_META[s.managementSafety].shortLabel} (bloqueada)
+                          </option>
+                        );
+                      })}
+                    </optgroup>
                   </select>
+                  <p className="text-[10px] text-stone-500 mt-1 leading-snug">
+                    Verifique sempre a legislação vigente e a ocorrência natural da espécie no seu estado/região (CONAMA 496/2020). Espécies cleptoparasitas (ex.: Iratim), necrófagas (ex.: Abelha-Necrófaga), cáusticas (Tataíras) e não recomendadas ficam bloqueadas para cadastro comum.
+                  </p>
                 </div>
               </div>
+
+              {/* Inline Biological Safety / CONAMA 496/2020 Notice */}
+              {selectedFormSpecies && isSpeciesBlockedForCommonHive(selectedFormSpecies) && (
+                <div className="p-3 rounded-xl border bg-rose-50 border-rose-300 text-rose-950 text-[11px] flex items-start gap-2">
+                  <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-rose-700" />
+                  <div>
+                    <strong className="block">
+                      Registro legado com espécie restrita ({MANAGEMENT_SAFETY_META[selectedFormSpecies.managementSafety].label}):
+                    </strong>
+                    <span>
+                      {selectedFormSpecies.managementSafetyReason} Esta colmeia pré-existente não será apagada, mas novos cadastros desta espécie são bloqueados.
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {selectedFormSpecies &&
+                !isSpeciesBlockedForCommonHive(selectedFormSpecies) &&
+                requiresHiveSafetyConfirmation(selectedFormSpecies) && (
+                  <div className="p-3 rounded-xl border bg-amber-50 border-amber-300 text-amber-950 text-[11px] flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                    <div className="space-y-0.5">
+                      <strong className="block">
+                        Confirmação obrigatória ao salvar:
+                      </strong>
+                      {selectedFormSpecies.managementSafety === 'defensiva_experiente' && (
+                        <p>• Espécie defensiva ({selectedFormSpecies.popularName}): exige ciência de manejo experiente, EPI básico e confirmação de ocorrência natural / autorização ambiental (CONAMA 496/2020).</p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+              {formError && (
+                <div role="alert" className="p-3 rounded-xl border bg-rose-100 border-rose-400 text-rose-950 text-xs font-semibold flex items-start gap-2">
+                  <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-rose-700" />
+                  <span>{formError}</span>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -921,6 +1146,26 @@ export const HivesView: React.FC<HivesViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Mandatory Safety / EPI & CONAMA 496/2020 Confirmation Modal */}
+      <HiveRegistrationSafetyModal
+        species={safetyModalSpecies}
+        isOpen={Boolean(safetyModalSpecies)}
+        onClose={() => {
+          setSafetyModalSpecies(null);
+          setPendingSubmitPayload(null);
+        }}
+        onConfirmProceed={(speciesId) => {
+          setConfirmedSpeciesIdForModal(speciesId);
+          if (pendingSubmitPayload) {
+            commitHiveSave(
+              pendingSubmitPayload.mode,
+              pendingSubmitPayload.data,
+              pendingSubmitPayload.editingTarget
+            );
+          }
+        }}
+      />
 
     </div>
   );

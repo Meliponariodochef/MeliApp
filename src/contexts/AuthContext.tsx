@@ -10,8 +10,14 @@ import {
   updateProfile as updateFirebaseProfile
 } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
-import { UserProfile, CloudSyncStatus, AuthUser, Meliponary, Hive } from '../types';
-import { syncUserProfile, updateUserProfile as updateFirestoreUserProfile, isUserAdminEmail } from '../services/firestoreService';
+import { UserProfile, UserRole, CloudSyncStatus, AuthUser, Meliponary, Hive } from '../types';
+import {
+  syncUserProfile,
+  updateUserProfile as updateFirestoreUserProfile,
+  isUserAdminEmail,
+  ROLE_ADMIN,
+  ROLE_MELIPONICULTOR
+} from '../services/firestoreService';
 
 interface StoredAccount {
   uid: string;
@@ -117,7 +123,9 @@ function initStarterDataForUser(uid: string, name: string) {
 interface AuthContextType {
   currentUser: AuthUser | null;
   userProfile: UserProfile | null;
+  userRole: UserRole;
   isAdmin: boolean;
+  isDemo: boolean;
   loading: boolean;
   cloudSyncStatus: CloudSyncStatus;
   isAuthModalOpen: boolean;
@@ -228,10 +236,23 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return () => unsubscribe();
   }, []);
 
-  const isAdmin = Boolean(
-    (userProfile && userProfile.role === 'admin') ||
-    (currentUser?.email && isUserAdminEmail(currentUser.email))
+  const isDemo = Boolean(
+    currentUser?.isDemo ||
+    currentUser?.uid?.startsWith('demo_usr_') ||
+    currentUser?.uid === 'admin_andreneutz_main'
   );
+
+  // Explicit two-role model: 'admin' (Chef André) vs 'meliponicultor' (regular + Novo Meliponicultor demo)
+  const userRole: UserRole = (() => {
+    if (!currentUser) return ROLE_MELIPONICULTOR;
+    if (currentUser.uid.startsWith('demo_usr_')) return ROLE_MELIPONICULTOR;
+    if (userProfile?.role === ROLE_ADMIN || (currentUser.email && isUserAdminEmail(currentUser.email))) {
+      return ROLE_ADMIN;
+    }
+    return ROLE_MELIPONICULTOR;
+  })();
+
+  const isAdmin = userRole === ROLE_ADMIN;
 
   const login = async (email: string, pass: string) => {
     setLoading(true);
@@ -456,22 +477,24 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         const adminUser: AuthUser = {
           uid: 'admin_andreneutz_main',
           email: 'andreneutz@gmail.com',
-          displayName: 'André Neutz (Administrador)',
+          displayName: 'Chef André (Demo Admin)',
+          isDemo: true,
         };
         setCurrentUser(adminUser);
         setActiveSession(adminUser);
         const profile = await syncUserProfile(adminUser.uid, adminUser.email!, adminUser.displayName);
-        setUserProfile(profile);
+        setUserProfile({ ...profile, role: ROLE_ADMIN });
       } else {
         const suffix = Math.floor(100 + Math.random() * 900);
-        const name = customName || `Meliponicultor Teste ${suffix}`;
-        const email = `novo_usuario_${Date.now().toString(36)}@meliapp.org`;
+        const name = customName || `Novo Meliponicultor (Demo ${suffix})`;
+        const email = `demo_meliponicultor_${Date.now().toString(36)}@meliapp.org`;
         const uid = `demo_usr_${Date.now().toString(36)}_${suffix}`;
 
         const demoUser: AuthUser = {
           uid,
           email,
           displayName: name,
+          isDemo: true,
         };
 
         saveStoredAccount({
@@ -479,8 +502,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           email,
           passwordHash: '123456',
           displayName: name,
-          role: 'meliponicultor',
-          meliponaryName: `Meliponário de ${name.split(' ')[0]}`,
+          role: ROLE_MELIPONICULTOR,
+          meliponaryName: 'Meliponário Demonstração',
           createdAt: new Date().toISOString(),
         });
 
@@ -489,7 +512,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setCurrentUser(demoUser);
         setActiveSession(demoUser);
         const profile = await syncUserProfile(uid, email, name);
-        setUserProfile(profile);
+        setUserProfile({ ...profile, role: ROLE_MELIPONICULTOR });
       }
       setCloudSyncStatus('synced');
       setIsAuthModalOpen(false);
@@ -616,19 +639,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const updateProfileData = async (data: Partial<UserProfile>) => {
     if (!currentUser || !userProfile) return;
+    // Strip protected fields so users cannot self-escalate role or alter identity keys
+    const { role: _ignoredRole, uid: _ignoredUid, email: _ignoredEmail, ...safeData } = data;
     setCloudSyncStatus('syncing');
     try {
-      await updateFirestoreUserProfile(currentUser.uid, data);
+      await updateFirestoreUserProfile(currentUser.uid, safeData);
       setUserProfile({
         ...userProfile,
-        ...data,
+        ...safeData,
       });
       setCloudSyncStatus('synced');
     } catch (err) {
       // Still update local state so user changes persist immediately
       setUserProfile({
         ...userProfile,
-        ...data,
+        ...safeData,
       });
       setCloudSyncStatus('synced');
     }
@@ -639,7 +664,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       value={{
         currentUser,
         userProfile,
+        userRole,
         isAdmin,
+        isDemo,
         loading,
         cloudSyncStatus,
         isAuthModalOpen,

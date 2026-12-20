@@ -54,19 +54,19 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
   });
 
   const categoryLabels: Record<ReminderTaskType, { name: string; bg: string; iconBg: string }> = {
-    inspection: { name: 'Inspeção de Colmeia', bg: 'bg-blue-50 text-blue-800 border-blue-200', iconBg: 'bg-blue-100 text-blue-700' },
-    treatment: { name: 'Tratamento & Sanidade', bg: 'bg-rose-50 text-rose-800 border-rose-200', iconBg: 'bg-rose-100 text-rose-700' },
-    feeding: { name: 'Alimentação Artificial', bg: 'bg-amber-50 text-amber-800 border-amber-200', iconBg: 'bg-amber-100 text-amber-700' },
-    harvest: { name: 'Planejamento de Colheita', bg: 'bg-emerald-50 text-emerald-800 border-emerald-200', iconBg: 'bg-emerald-100 text-emerald-700' },
-    queen: { name: 'Voo Nupcial & Rainha', bg: 'bg-purple-50 text-purple-800 border-purple-200', iconBg: 'bg-purple-100 text-purple-700' },
-    other: { name: 'Outro Manejo', bg: 'bg-stone-50 text-stone-800 border-stone-200', iconBg: 'bg-stone-100 text-stone-700' },
+    inspection: { name: 'Inspeção de Colmeia', bg: 'bg-blue-100 text-blue-950 border-blue-300 dark:bg-blue-950 dark:text-blue-100 dark:border-blue-700', iconBg: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' },
+    treatment: { name: 'Tratamento & Sanidade', bg: 'bg-rose-100 text-rose-950 border-rose-300 dark:bg-rose-950 dark:text-rose-100 dark:border-rose-700', iconBg: 'bg-rose-100 text-rose-800 dark:bg-rose-900 dark:text-rose-200' },
+    feeding: { name: 'Alimentação Artificial', bg: 'bg-amber-100 text-amber-950 border-amber-300 dark:bg-amber-950 dark:text-amber-100 dark:border-amber-700', iconBg: 'bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-200' },
+    harvest: { name: 'Planejamento de Colheita', bg: 'bg-emerald-100 text-emerald-950 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-100 dark:border-emerald-700', iconBg: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200' },
+    queen: { name: 'Voo Nupcial & Rainha', bg: 'bg-purple-100 text-purple-950 border-purple-300 dark:bg-purple-950 dark:text-purple-100 dark:border-purple-700', iconBg: 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200' },
+    other: { name: 'Outro Manejo', bg: 'bg-stone-100 text-stone-900 border-stone-300 dark:bg-stone-800 dark:text-stone-100 dark:border-stone-600', iconBg: 'bg-stone-100 text-stone-800 dark:bg-stone-800 dark:text-stone-200' },
   };
 
   const priorityBadges: Record<ReminderPriority, string> = {
-    Urgente: 'bg-rose-600 text-white font-bold',
-    Alta: 'bg-amber-500 text-white font-bold',
-    Média: 'bg-blue-600 text-white font-medium',
-    Baixa: 'bg-stone-200 text-stone-700 font-medium',
+    Urgente: 'bg-rose-700 text-white border border-rose-800 font-bold',
+    Alta: 'bg-amber-200 text-amber-950 border border-amber-400 dark:bg-amber-900 dark:text-amber-100 dark:border-amber-600 font-bold',
+    Média: 'bg-blue-700 text-white border border-blue-800 font-semibold',
+    Baixa: 'bg-stone-200 text-stone-900 border border-stone-300 dark:bg-stone-800 dark:text-stone-100 dark:border-stone-600 font-semibold',
   };
 
   const filteredReminders = reminders.filter((r) => {
@@ -154,34 +154,41 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
     <div className="space-y-6">
       
       {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-stone-900 p-5 sm:p-6 rounded-2xl border border-stone-200 dark:border-stone-800 shadow-sm">
         <div>
           <div className="flex items-center space-x-2">
-            <h1 className="text-2xl font-bold font-serif text-stone-900 flex items-center space-x-2">
-              <Bell className="w-6 h-6 text-amber-600" />
+            <h1 className="text-xl sm:text-2xl font-bold font-serif text-stone-900 dark:text-stone-100 flex items-center space-x-2">
+              <Bell className="w-6 h-6 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>Sistema de Alertas & Lembretes de Manejo</span>
             </h1>
           </div>
-          <p className="text-stone-500 text-sm mt-1">
+          <p className="text-stone-600 dark:text-stone-300 text-sm mt-1">
             Programe inspeções, tratamentos sanitários, alimentação e colheitas com alertas In-App, e-mail e notificações push.
           </p>
         </div>
 
-        <div className="flex items-center space-x-3">
-          <div className="flex items-center space-x-2 bg-amber-50 px-3 py-2 rounded-xl border border-amber-200 text-xs">
-            <Clock className="w-4 h-4 text-amber-700" />
-            <span>
-              <strong className="text-amber-950 font-bold">{pendingCount}</strong> pendentes •{' '}
-              <strong className="text-rose-700 font-bold">{overdueCount}</strong> atrasados
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 bg-amber-100 dark:bg-amber-950 text-amber-950 dark:text-amber-100 px-3 py-1.5 rounded-xl border border-amber-400 dark:border-amber-700 text-xs font-semibold">
+              <Clock className="w-3.5 h-3.5 text-amber-900 dark:text-amber-300 shrink-0" />
+              <strong className="font-extrabold">{pendingCount}</strong>
+              <span>{pendingCount === 1 ? 'Pendente' : 'Pendentes'}</span>
+            </span>
+
+            <span className="inline-flex items-center gap-1.5 bg-rose-100 dark:bg-rose-950 text-rose-950 dark:text-rose-100 px-3 py-1.5 rounded-xl border border-rose-400 dark:border-rose-700 text-xs font-semibold">
+              <AlertTriangle className="w-3.5 h-3.5 text-rose-800 dark:text-rose-300 shrink-0" />
+              <strong className="font-extrabold">{overdueCount}</strong>
+              <span>{overdueCount === 1 ? 'Atrasado' : 'Atrasados'}</span>
             </span>
           </div>
 
           <button
+            type="button"
             onClick={handleOpenAdd}
-            className="bg-amber-600 hover:bg-amber-700 text-white font-bold px-4 py-2.5 rounded-xl text-sm flex items-center justify-center space-x-2 shadow-sm transition-all"
+            className="bg-amber-700 hover:bg-amber-800 text-white font-bold px-4 py-2.5 rounded-xl text-sm flex items-center justify-center space-x-2 shadow-sm transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Novo Lembrete</span>
+            <span>Novo Lembrete</span>
           </button>
         </div>
       </div>
@@ -194,8 +201,9 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
             <span>{testNotificationSent}</span>
           </div>
           <button
+            type="button"
             onClick={() => setTestNotificationSent(null)}
-            className="text-emerald-300 hover:text-white font-bold"
+            className="text-emerald-200 hover:text-white font-bold cursor-pointer"
           >
             ✕
           </button>
@@ -203,16 +211,16 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
       )}
 
       {/* Filters Toolbar */}
-      <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-sm">
+      <div className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 shadow-sm">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
           
           {/* Status Filter */}
           <div className="flex items-center space-x-2">
-            <Filter className="w-4 h-4 text-stone-400 flex-shrink-0" />
+            <Filter className="w-4 h-4 text-stone-500 dark:text-stone-400 flex-shrink-0" />
             <select
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
-              className="w-full py-2 px-3 rounded-xl border border-stone-300 focus:ring-2 focus:ring-amber-500 text-stone-800"
+              className="w-full py-2 px-3 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 focus:ring-2 focus:ring-amber-500 text-stone-900 dark:text-stone-100 font-medium"
             >
               <option value="todos">Todos os Status</option>
               <option value="Pendente">Pendentes</option>
@@ -226,7 +234,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
             <select
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
-              className="w-full py-2 px-3 rounded-xl border border-stone-300 focus:ring-2 focus:ring-amber-500 text-stone-800"
+              className="w-full py-2 px-3 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 focus:ring-2 focus:ring-amber-500 text-stone-900 dark:text-stone-100 font-medium"
             >
               <option value="todos">Todas Categorias de Manejo</option>
               <option value="inspection">Inspeção de Colmeia</option>
@@ -243,7 +251,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
             <select
               value={filterHive}
               onChange={(e) => setFilterHive(e.target.value)}
-              className="w-full py-2 px-3 rounded-xl border border-stone-300 focus:ring-2 focus:ring-amber-500 text-stone-800"
+              className="w-full py-2 px-3 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 focus:ring-2 focus:ring-amber-500 text-stone-900 dark:text-stone-100 font-medium"
             >
               <option value="todos">Todas Colmeias</option>
               {hives.map((h) => (
@@ -260,10 +268,10 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
       {/* Reminders List */}
       <div className="space-y-4">
         {filteredReminders.length === 0 ? (
-          <div className="bg-white p-12 rounded-2xl border border-stone-200 text-center space-y-3">
-            <Bell className="w-10 h-10 text-stone-300 mx-auto" />
-            <h3 className="text-base font-bold text-stone-700">Nenhum lembrete encontrado</h3>
-            <p className="text-stone-400 text-xs">
+          <div className="bg-white dark:bg-stone-900 p-12 rounded-2xl border border-stone-200 dark:border-stone-800 text-center space-y-3">
+            <Bell className="w-10 h-10 text-stone-400 dark:text-stone-500 mx-auto" />
+            <h3 className="text-base font-bold text-stone-800 dark:text-stone-100">Nenhum lembrete encontrado</h3>
+            <p className="text-stone-600 dark:text-stone-400 text-xs">
               Altere os filtros acima ou crie um novo lembrete para gerenciar as tarefas do meliponário.
             </p>
           </div>
@@ -276,90 +284,107 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
             return (
               <div
                 key={rem.id}
-                className={`bg-white rounded-2xl p-5 border shadow-xs transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+                className={`rounded-2xl p-4 sm:p-5 border shadow-xs transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 ${
                   isCompleted
-                    ? 'border-stone-200 bg-stone-50/60 opacity-80'
+                    ? 'border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900/70'
                     : isOverdue
-                    ? 'border-rose-300 bg-rose-50/20'
-                    : 'border-stone-200 hover:border-amber-300'
+                    ? 'border-rose-400 dark:border-rose-700 bg-rose-50/50 dark:bg-rose-950/30'
+                    : 'border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 hover:border-amber-400 dark:hover:border-amber-600'
                 }`}
               >
-                <div className="flex items-start space-x-4">
+                <div className="flex items-start space-x-3 sm:space-x-4 min-w-0">
                   {/* Complete Button */}
                   <button
+                    type="button"
                     onClick={() => onToggleComplete(rem.id)}
-                    className={`mt-1 p-1 rounded-full transition-colors ${
-                      isCompleted ? 'text-emerald-600 hover:text-emerald-700' : 'text-stone-300 hover:text-emerald-500'
+                    className={`mt-1 p-1 rounded-full transition-colors cursor-pointer shrink-0 ${
+                      isCompleted
+                        ? 'text-emerald-700 dark:text-emerald-400 hover:text-emerald-800'
+                        : 'text-stone-400 dark:text-stone-500 hover:text-emerald-600 dark:hover:text-emerald-400'
                     }`}
                     title={isCompleted ? 'Marcar como pendente' : 'Marcar como concluído'}
+                    aria-label={isCompleted ? 'Marcar como pendente' : 'Marcar como concluído'}
                   >
                     <CheckCircle2 className="w-6 h-6" />
                   </button>
 
-                  <div className="space-y-2">
-                    {/* Title and Category Badge */}
+                  <div className="space-y-2 min-w-0 flex-1">
+                    {/* Title and Badges */}
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className={`font-bold text-base ${isCompleted ? 'line-through text-stone-500' : 'text-stone-900'}`}>
+                      <h3 className={`font-bold text-base break-words ${
+                        isCompleted
+                          ? 'line-through text-stone-600 dark:text-stone-400'
+                          : 'text-stone-900 dark:text-stone-100'
+                      }`}>
                         {rem.title}
                       </h3>
 
-                      <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-lg border ${cat.bg}`}>
+                      <span className={`inline-flex items-center text-xs font-semibold px-2.5 py-0.5 rounded-lg border ${cat.bg}`}>
                         {cat.name}
                       </span>
 
-                      <span className={`text-[10px] uppercase tracking-wider px-2 py-0.5 rounded ${priorityBadges[rem.priority]}`}>
+                      <span className={`inline-flex items-center text-[11px] uppercase tracking-wider px-2 py-0.5 rounded-md ${priorityBadges[rem.priority]}`}>
                         {rem.priority}
                       </span>
 
                       {rem.hiveCode && (
-                        <span className="bg-amber-100 text-amber-950 font-serif font-extrabold text-xs px-2 py-0.5 rounded border border-amber-300">
+                        <span className="inline-flex items-center bg-amber-100 dark:bg-amber-950 text-amber-950 dark:text-amber-100 font-serif font-extrabold text-xs px-2 py-0.5 rounded-md border border-amber-400 dark:border-amber-700">
                           {rem.hiveCode}
                         </span>
                       )}
                     </div>
 
-                    {/* Dates & Recurrence */}
-                    <div className="flex flex-wrap items-center gap-4 text-xs text-stone-500 font-medium">
-                      <span className="flex items-center space-x-1">
-                        <Calendar className="w-3.5 h-3.5 text-amber-600" />
-                        <span>Data: <strong>{rem.dueDate}</strong> às <strong>{rem.dueTime || '09:00'}</strong></span>
+                    {/* Dates, Recurrence & Explicit Status Tag */}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-stone-700 dark:text-stone-300 font-medium">
+                      <span className="inline-flex items-center space-x-1">
+                        <Calendar className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
+                        <span>Data: <strong className="text-stone-900 dark:text-stone-100">{rem.dueDate}</strong> às <strong className="text-stone-900 dark:text-stone-100">{rem.dueTime || '09:00'}</strong></span>
                       </span>
 
-                      <span className="flex items-center space-x-1">
-                        <Clock className="w-3.5 h-3.5 text-stone-400" />
-                        <span>Frequência: <strong>{rem.frequency}</strong></span>
+                      <span className="inline-flex items-center space-x-1">
+                        <Clock className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400 shrink-0" />
+                        <span>Frequência: <strong className="text-stone-900 dark:text-stone-100">{rem.frequency}</strong></span>
                       </span>
 
-                      {/* Status Tag */}
-                      <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                        isCompleted
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : isOverdue
-                          ? 'bg-rose-100 text-rose-800'
-                          : 'bg-amber-100 text-amber-900'
-                      }`}>
-                        {rem.status}
+                      {/* Status Tag (WCAG AA contrast + explicit text + icon, never color-only) */}
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg border text-xs font-bold ${
+                          isCompleted
+                            ? 'bg-emerald-100 text-emerald-950 border-emerald-400 dark:bg-emerald-950 dark:text-emerald-100 dark:border-emerald-700'
+                            : isOverdue
+                            ? 'bg-rose-100 text-rose-950 border-rose-400 dark:bg-rose-950 dark:text-rose-100 dark:border-rose-700'
+                            : 'bg-amber-100 text-amber-950 border-amber-400 dark:bg-amber-950 dark:text-amber-100 dark:border-amber-700'
+                        }`}
+                      >
+                        {isCompleted ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-300 shrink-0" />
+                        ) : isOverdue ? (
+                          <AlertTriangle className="w-3.5 h-3.5 text-rose-800 dark:text-rose-300 shrink-0" />
+                        ) : (
+                          <Clock className="w-3.5 h-3.5 text-amber-900 dark:text-amber-300 shrink-0" />
+                        )}
+                        <span>{rem.status}</span>
                       </span>
                     </div>
 
-                    {/* Notification Channels */}
-                    <div className="flex items-center space-x-3 text-[11px] text-stone-600 pt-1">
-                      <span className="text-stone-400 font-medium">Canais de Alerta:</span>
+                    {/* Notification Channels (wraps cleanly on mobile) */}
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-stone-700 dark:text-stone-300 pt-1">
+                      <span className="text-stone-600 dark:text-stone-400 font-semibold">Canais de Alerta:</span>
                       {rem.notifyInApp && (
-                        <span className="bg-stone-100 text-stone-800 px-2 py-0.5 rounded flex items-center space-x-1">
-                          <Bell className="w-3 h-3 text-amber-600" />
+                        <span className="bg-stone-100 dark:bg-stone-800 text-stone-900 dark:text-stone-100 border border-stone-300 dark:border-stone-700 px-2 py-0.5 rounded-md inline-flex items-center space-x-1 font-medium">
+                          <Bell className="w-3 h-3 text-amber-700 dark:text-amber-400 shrink-0" />
                           <span>No App</span>
                         </span>
                       )}
                       {rem.notifyEmail && (
-                        <span className="bg-stone-100 text-stone-800 px-2 py-0.5 rounded flex items-center space-x-1">
-                          <Mail className="w-3 h-3 text-blue-600" />
-                          <span>E-mail ({rem.emailAddress || 'Sim'})</span>
+                        <span className="bg-stone-100 dark:bg-stone-800 text-stone-900 dark:text-stone-100 border border-stone-300 dark:border-stone-700 px-2 py-0.5 rounded-md inline-flex items-center space-x-1 font-medium max-w-full">
+                          <Mail className="w-3 h-3 text-blue-700 dark:text-blue-400 shrink-0" />
+                          <span className="truncate">E-mail ({rem.emailAddress || 'Sim'})</span>
                         </span>
                       )}
                       {rem.notifyPush && (
-                        <span className="bg-stone-100 text-stone-800 px-2 py-0.5 rounded flex items-center space-x-1">
-                          <Smartphone className="w-3 h-3 text-purple-600" />
+                        <span className="bg-stone-100 dark:bg-stone-800 text-stone-900 dark:text-stone-100 border border-stone-300 dark:border-stone-700 px-2 py-0.5 rounded-md inline-flex items-center space-x-1 font-medium">
+                          <Smartphone className="w-3 h-3 text-purple-700 dark:text-purple-400 shrink-0" />
                           <span>Push Web</span>
                         </span>
                       )}
@@ -367,7 +392,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
 
                     {/* Notes */}
                     {rem.notes && (
-                      <p className="text-xs text-stone-600 bg-stone-50 p-2.5 rounded-xl border border-stone-100">
+                      <p className="text-xs text-stone-700 dark:text-stone-200 bg-stone-50 dark:bg-stone-800/80 p-2.5 rounded-xl border border-stone-200 dark:border-stone-700">
                         "{rem.notes}"
                       </p>
                     )}
@@ -375,10 +400,11 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
                 </div>
 
                 {/* Right Action Buttons */}
-                <div className="flex items-center space-x-2 pt-2 md:pt-0 border-t md:border-t-0 border-stone-100">
+                <div className="flex flex-wrap items-center gap-2 pt-2 md:pt-0 border-t md:border-t-0 border-stone-200 dark:border-stone-800 shrink-0">
                   <button
+                    type="button"
                     onClick={() => handleTriggerTestNotification(rem)}
-                    className="p-2 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-xl text-xs font-bold flex items-center space-x-1 transition-colors"
+                    className="px-3 py-2 bg-amber-100 hover:bg-amber-200 dark:bg-amber-950 dark:hover:bg-amber-900 text-amber-950 dark:text-amber-100 border border-amber-300 dark:border-amber-700 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-colors cursor-pointer"
                     title="Simular e testar notificação"
                   >
                     <Send className="w-3.5 h-3.5" />
@@ -386,17 +412,21 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => handleOpenEdit(rem)}
-                    className="p-2 text-stone-400 hover:text-amber-700 hover:bg-amber-50 rounded-xl transition-colors"
+                    className="p-2 text-stone-600 dark:text-stone-300 hover:text-amber-800 dark:hover:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950 rounded-xl transition-colors cursor-pointer"
                     title="Editar Lembrete"
+                    aria-label="Editar Lembrete"
                   >
                     <Edit3 className="w-4 h-4" />
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => onDeleteReminder(rem.id)}
-                    className="p-2 text-stone-400 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors"
+                    className="p-2 text-stone-600 dark:text-stone-300 hover:text-rose-800 dark:hover:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950 rounded-xl transition-colors cursor-pointer"
                     title="Excluir Lembrete"
+                    aria-label="Excluir Lembrete"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>

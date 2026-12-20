@@ -25,6 +25,20 @@ import {
 import { COMPREHENSIVE_BEE_SPECIES } from '../data/beeSpeciesCatalog';
 import { BeeSpecies } from '../types';
 import { BEE_SVG_PLACEHOLDER, BEE_ENTRY_SVG_PLACEHOLDER } from '../hooks/useImageFallback';
+import { CerumenPotsIcon, NestEntranceIcon } from './AsfIcons';
+import { HiveRegistrationSafetyModal } from './HiveRegistrationSafetyModal';
+import {
+  EvaluatedBeeSpecies,
+  evaluateBeeSpecies,
+  getPublicBoxModelDisplay,
+  getPublicDistributionDisplay,
+  getPublicFlightRangeDisplay,
+  getPublicHoneyYieldDisplay,
+  isSpeciesBlockedForCommonHive,
+  loadSpeciesBiologicalOverrides,
+  MANAGEMENT_SAFETY_META,
+  requiresHiveSafetyConfirmation,
+} from '../utils/biologicalAudit';
 
 interface SimilarSpeciesComparisonModalProps {
   isOpen: boolean;
@@ -80,7 +94,7 @@ const CURATED_COMPARISONS: ComparisonTopic[] = [
       id: 'guaraipo',
       name: 'Guaraipo / Pé-de-Pau',
       scientific: 'Melipona bicolor schencki Gribodo, 1893',
-      badge: 'Pelos Pretos no Tórax / Altitude RS',
+      badge: 'Pelos Pretos no Tórax / Serras e Altitude',
       imageUrl: '/species/guaraipo_worker.jpg',
       entryImageUrl: '/species/guaraipo_entry.jpg',
       photoCredit: 'Foto: Fernando Kluwe Dias (Guia SEAPI/DDPA RS)',
@@ -355,7 +369,7 @@ const CURATED_COMPARISONS: ComparisonTopic[] = [
     speciesB: {
       id: 'iratim',
       name: 'Iratim / Abelha-Limão',
-      scientific: 'Lestrimelitta sulina / L. limao',
+      scientific: 'Lestrimelitta sulina Marchi & Melo, 2006 (a verificar separação vs. L. limao)',
       badge: 'SEM Corbícula / Cheiro de Limão',
       imageUrl: '/species/iratim_worker.jpg',
       entryImageUrl: '/species/iratim_entry.jpg',
@@ -482,6 +496,7 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
   
   // Lightbox Zoom state
   const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string; credit: string } | null>(null);
+  const [safetyModalSpecies, setSafetyModalSpecies] = useState<EvaluatedBeeSpecies | null>(null);
 
   // Sync with incoming props whenever opened or changed
   useEffect(() => {
@@ -510,6 +525,28 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
   // Derive custom comparison if in custom mode
   const speciesAObj = COMPREHENSIVE_BEE_SPECIES.find(s => s.id === customSpeciesAId) || COMPREHENSIVE_BEE_SPECIES[0];
   const speciesBObj = COMPREHENSIVE_BEE_SPECIES.find(s => s.id === customSpeciesBId) || COMPREHENSIVE_BEE_SPECIES[1];
+  const bioOverrides = loadSpeciesBiologicalOverrides();
+  const evalA = evaluateBeeSpecies(speciesAObj, bioOverrides[speciesAObj.id]);
+  const evalB = evaluateBeeSpecies(speciesBObj, bioOverrides[speciesBObj.id]);
+  const boxA = getPublicBoxModelDisplay(evalA);
+  const boxB = getPublicBoxModelDisplay(evalB);
+  const honeyA = getPublicHoneyYieldDisplay(evalA);
+  const honeyB = getPublicHoneyYieldDisplay(evalB);
+  const flightA = getPublicFlightRangeDisplay(evalA);
+  const flightB = getPublicFlightRangeDisplay(evalB);
+  const distA = getPublicDistributionDisplay(evalA);
+  const distB = getPublicDistributionDisplay(evalB);
+
+  const handleRequestRegisterHive = (ev: EvaluatedBeeSpecies) => {
+    if (!onSelectSpeciesForNewHive) return;
+    if (isSpeciesBlockedForCommonHive(ev)) return;
+    if (requiresHiveSafetyConfirmation(ev)) {
+      setSafetyModalSpecies(ev);
+      return;
+    }
+    onClose();
+    onSelectSpeciesForNewHive(ev.id);
+  };
 
   const handleSwapCustomSpecies = () => {
     const temp = customSpeciesAId;
@@ -540,7 +577,7 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
                   Modo Comparativo de Espécies
                 </h2>
                 <span className="text-[10px] font-bold bg-amber-200 dark:bg-amber-900/80 text-amber-900 dark:text-amber-200 px-2.5 py-0.5 rounded-full font-mono border border-amber-300 dark:border-amber-700">
-                  Fotos Fidedignas SEAPI/DDPA & Embrapa
+                  Acervos Científicos & Institucionais
                 </span>
               </div>
               <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
@@ -584,7 +621,7 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Comparador Livre (26+ Espécies)</span>
+              <span>Comparador Livre ({COMPREHENSIVE_BEE_SPECIES.length} Espécies)</span>
             </button>
           </div>
 
@@ -596,23 +633,25 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
             </span>
             <button
               onClick={() => setActivePhotoType('worker')}
-              className={`py-1 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`py-1 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 activePhotoType === 'worker'
                   ? 'bg-amber-500 text-stone-950 shadow-xs'
                   : 'text-stone-700 dark:text-stone-300 hover:bg-amber-500/20'
               }`}
             >
-              🐝 Operária (Morfologia)
+              <CerumenPotsIcon className="w-3.5 h-3.5" />
+              <span>Operária (Morfologia)</span>
             </button>
             <button
               onClick={() => setActivePhotoType('entry')}
-              className={`py-1 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`py-1 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 activePhotoType === 'entry'
                   ? 'bg-amber-500 text-stone-950 shadow-xs'
                   : 'text-stone-700 dark:text-stone-300 hover:bg-amber-500/20'
               }`}
             >
-              🕳️ Entrada / Ninho
+              <NestEntranceIcon className="w-3.5 h-3.5" />
+              <span>Entrada / Ninho</span>
             </button>
           </div>
 
@@ -797,14 +836,19 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
                   <div className="grid grid-cols-2 gap-2 bg-white dark:bg-stone-900 p-2.5 rounded-xl border border-stone-200 dark:border-stone-800 text-[11px]">
                     <div>
                       <span className="text-stone-400 block text-[10px] font-bold uppercase">Caixa:</span>
-                      <span className="font-semibold text-stone-800 dark:text-stone-200 truncate block">
+                      <span className="font-semibold text-stone-800 dark:text-stone-200 block">
                         {currentCurated.speciesA.boxModel || 'INPA'}
                       </span>
+                      {!/não|pilhadora|externo|conservação/i.test(currentCurated.speciesA.boxModel || '') && (
+                        <span className="text-[10px] text-stone-500 italic block">Ref. prática (a verificar)</span>
+                      )}
                     </div>
                     <div>
-                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Mel/ano:</span>
-                      <span className="font-semibold text-amber-700 dark:text-amber-400 truncate block">
-                        {currentCurated.speciesA.honeyYield || 'Variável'}
+                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Produção de Mel:</span>
+                      <span className="font-semibold text-stone-600 dark:text-stone-400 italic block">
+                        {/não|pilhadora|necrófaga/i.test(currentCurated.speciesA.honeyYield || '')
+                          ? currentCurated.speciesA.honeyYield
+                          : 'Sem fonte primária (a verificar)'}
                       </span>
                     </div>
                   </div>
@@ -844,7 +888,7 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
                       }}
                     />
                     <div className="absolute top-2.5 left-2.5 bg-black/75 backdrop-blur-xs text-white text-[11px] font-bold px-2.5 py-1 rounded-full border border-white/20">
-                      {speciesAObj.region}
+                      {distA.compactLabel}
                     </div>
                     <button
                       onClick={() => setLightboxImage({
@@ -871,23 +915,26 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
                         {speciesAObj.scientificName}
                       </p>
                     </div>
-                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-300">
-                      {speciesAObj.group}
+                    <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md border ${MANAGEMENT_SAFETY_META[evalA.managementSafety].badgeClass}`}>
+                      {MANAGEMENT_SAFETY_META[evalA.managementSafety].shortLabel}
                     </span>
                   </div>
 
                   {/* Technical Specs Grid */}
                   <div className="grid grid-cols-2 gap-2 bg-white dark:bg-stone-900 p-3 rounded-xl border border-stone-200 dark:border-stone-800 text-[11px] space-y-0.5">
                     <div>
-                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Caixa:</span>
-                      <span className="font-semibold text-stone-800 dark:text-stone-200 truncate block">
-                        {speciesAObj.recommendedBoxModel}
+                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Caixa / Manejo:</span>
+                      <span className="font-semibold text-stone-800 dark:text-stone-200 block">
+                        {boxA.text}
                       </span>
+                      {!boxA.isNonCultivated && (
+                        <span className="text-[10px] text-stone-500 italic block">{boxA.shortNote}</span>
+                      )}
                     </div>
                     <div>
-                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Mel/ano:</span>
-                      <span className="font-semibold text-amber-700 dark:text-amber-400 truncate block">
-                        {speciesAObj.honeyYieldPerYear}
+                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Produção de Mel:</span>
+                      <span className={`font-semibold block ${honeyA.isNonProducer ? 'text-rose-700 dark:text-rose-400' : honeyA.isSourced ? 'text-amber-700 dark:text-amber-400' : 'text-stone-500 italic'}`}>
+                        {honeyA.text}
                       </span>
                     </div>
                     <div>
@@ -897,27 +944,23 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
                       </span>
                     </div>
                     <div>
-                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Dificuldade:</span>
-                      <span className="font-semibold text-stone-700 dark:text-stone-300 capitalize block">
-                        Manejo {speciesAObj.difficulty}
+                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Gênero:</span>
+                      <span className="font-semibold text-stone-700 dark:text-stone-300 font-mono italic block">
+                        {evalA.genus}
                       </span>
                     </div>
-                    {speciesAObj.flightRange && (
-                      <div>
-                        <span className="text-stone-400 block text-[10px] font-bold uppercase">Raio de Voo:</span>
-                        <span className="font-semibold text-stone-700 dark:text-stone-300 block">
-                          {speciesAObj.flightRange}
-                        </span>
-                      </div>
-                    )}
-                    {speciesAObj.honeyMoistureRange && (
-                      <div>
-                        <span className="text-stone-400 block text-[10px] font-bold uppercase">Umidade Mel:</span>
-                        <span className="font-semibold text-stone-700 dark:text-stone-300 block">
-                          {speciesAObj.honeyMoistureRange}
-                        </span>
-                      </div>
-                    )}
+                    <div>
+                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Raio de Voo:</span>
+                      <span className="font-semibold text-stone-700 dark:text-stone-300 block">
+                        {flightA.text}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Distribuição (Brasil):</span>
+                      <span className="font-semibold text-stone-700 dark:text-stone-300 block">
+                        {distA.compactLabel}
+                      </span>
+                    </div>
                   </div>
 
                   <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
@@ -960,18 +1003,22 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
                       Ver Ficha Completa
                     </button>
                   )}
-                  {onSelectSpeciesForNewHive && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onSelectSpeciesForNewHive(speciesAObj.id);
-                      }}
-                      className="flex-1 py-2 px-3 bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-xl text-xs font-bold transition-colors cursor-pointer text-center shadow-xs"
-                    >
-                      + Cadastrar Colmeia
-                    </button>
-                  )}
+                  {onSelectSpeciesForNewHive &&
+                    (evalA.managementSafety === 'cleptoparasita' || evalA.managementSafety === 'nao_recomendada' ? (
+                      <span className="flex-1 py-2 px-3 bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-200 border border-rose-300 dark:border-rose-800 rounded-xl text-[11px] font-bold text-center">
+                        Cadastro indisponível ({MANAGEMENT_SAFETY_META[evalA.managementSafety].shortLabel})
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleRequestRegisterHive(evalA)}
+                        className="flex-1 py-2 px-3 bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-xl text-xs font-bold transition-colors cursor-pointer text-center shadow-xs"
+                      >
+                        {requiresHiveSafetyConfirmation(evalA)
+                          ? 'Cadastrar (c/ Aviso)'
+                          : '+ Cadastrar Colmeia'}
+                      </button>
+                    ))}
                 </div>
               </div>
             )}
@@ -1039,14 +1086,19 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
                   <div className="grid grid-cols-2 gap-2 bg-white dark:bg-stone-900 p-2.5 rounded-xl border border-stone-200 dark:border-stone-800 text-[11px]">
                     <div>
                       <span className="text-stone-400 block text-[10px] font-bold uppercase">Caixa:</span>
-                      <span className="font-semibold text-stone-800 dark:text-stone-200 truncate block">
+                      <span className="font-semibold text-stone-800 dark:text-stone-200 block">
                         {currentCurated.speciesB.boxModel || 'INPA'}
                       </span>
+                      {!/não|pilhadora|externo|conservação/i.test(currentCurated.speciesB.boxModel || '') && (
+                        <span className="text-[10px] text-stone-500 italic block">Ref. prática (a verificar)</span>
+                      )}
                     </div>
                     <div>
-                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Mel/ano:</span>
-                      <span className="font-semibold text-amber-700 dark:text-amber-400 truncate block">
-                        {currentCurated.speciesB.honeyYield || 'Variável'}
+                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Produção de Mel:</span>
+                      <span className="font-semibold text-stone-600 dark:text-stone-400 italic block">
+                        {/não|pilhadora|necrófaga/i.test(currentCurated.speciesB.honeyYield || '')
+                          ? currentCurated.speciesB.honeyYield
+                          : 'Sem fonte primária (a verificar)'}
                       </span>
                     </div>
                   </div>
@@ -1086,7 +1138,7 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
                       }}
                     />
                     <div className="absolute top-2.5 left-2.5 bg-black/75 backdrop-blur-xs text-white text-[11px] font-bold px-2.5 py-1 rounded-full border border-white/20">
-                      {speciesBObj.region}
+                      {distB.compactLabel}
                     </div>
                     <button
                       onClick={() => setLightboxImage({
@@ -1113,23 +1165,26 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
                         {speciesBObj.scientificName}
                       </p>
                     </div>
-                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-300">
-                      {speciesBObj.group}
+                    <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md border ${MANAGEMENT_SAFETY_META[evalB.managementSafety].badgeClass}`}>
+                      {MANAGEMENT_SAFETY_META[evalB.managementSafety].shortLabel}
                     </span>
                   </div>
 
                   {/* Technical Specs Grid */}
                   <div className="grid grid-cols-2 gap-2 bg-white dark:bg-stone-900 p-3 rounded-xl border border-stone-200 dark:border-stone-800 text-[11px] space-y-0.5">
                     <div>
-                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Caixa:</span>
-                      <span className="font-semibold text-stone-800 dark:text-stone-200 truncate block">
-                        {speciesBObj.recommendedBoxModel}
+                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Caixa / Manejo:</span>
+                      <span className="font-semibold text-stone-800 dark:text-stone-200 block">
+                        {boxB.text}
                       </span>
+                      {!boxB.isNonCultivated && (
+                        <span className="text-[10px] text-stone-500 italic block">{boxB.shortNote}</span>
+                      )}
                     </div>
                     <div>
-                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Mel/ano:</span>
-                      <span className="font-semibold text-amber-700 dark:text-amber-400 truncate block">
-                        {speciesBObj.honeyYieldPerYear}
+                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Produção de Mel:</span>
+                      <span className={`font-semibold block ${honeyB.isNonProducer ? 'text-rose-700 dark:text-rose-400' : honeyB.isSourced ? 'text-amber-700 dark:text-amber-400' : 'text-stone-500 italic'}`}>
+                        {honeyB.text}
                       </span>
                     </div>
                     <div>
@@ -1139,27 +1194,23 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
                       </span>
                     </div>
                     <div>
-                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Dificuldade:</span>
-                      <span className="font-semibold text-stone-700 dark:text-stone-300 capitalize block">
-                        Manejo {speciesBObj.difficulty}
+                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Gênero:</span>
+                      <span className="font-semibold text-stone-700 dark:text-stone-300 font-mono italic block">
+                        {evalB.genus}
                       </span>
                     </div>
-                    {speciesBObj.flightRange && (
-                      <div>
-                        <span className="text-stone-400 block text-[10px] font-bold uppercase">Raio de Voo:</span>
-                        <span className="font-semibold text-stone-700 dark:text-stone-300 block">
-                          {speciesBObj.flightRange}
-                        </span>
-                      </div>
-                    )}
-                    {speciesBObj.honeyMoistureRange && (
-                      <div>
-                        <span className="text-stone-400 block text-[10px] font-bold uppercase">Umidade Mel:</span>
-                        <span className="font-semibold text-stone-700 dark:text-stone-300 block">
-                          {speciesBObj.honeyMoistureRange}
-                        </span>
-                      </div>
-                    )}
+                    <div>
+                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Raio de Voo:</span>
+                      <span className="font-semibold text-stone-700 dark:text-stone-300 block">
+                        {flightB.text}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-stone-400 block text-[10px] font-bold uppercase">Distribuição (Brasil):</span>
+                      <span className="font-semibold text-stone-700 dark:text-stone-300 block">
+                        {distB.compactLabel}
+                      </span>
+                    </div>
                   </div>
 
                   <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
@@ -1202,18 +1253,22 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
                       Ver Ficha Completa
                     </button>
                   )}
-                  {onSelectSpeciesForNewHive && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onSelectSpeciesForNewHive(speciesBObj.id);
-                      }}
-                      className="flex-1 py-2 px-3 bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-xl text-xs font-bold transition-colors cursor-pointer text-center shadow-xs"
-                    >
-                      + Cadastrar Colmeia
-                    </button>
-                  )}
+                  {onSelectSpeciesForNewHive &&
+                    (evalB.managementSafety === 'cleptoparasita' || evalB.managementSafety === 'nao_recomendada' ? (
+                      <span className="flex-1 py-2 px-3 bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-200 border border-rose-300 dark:border-rose-800 rounded-xl text-[11px] font-bold text-center">
+                        Cadastro indisponível ({MANAGEMENT_SAFETY_META[evalB.managementSafety].shortLabel})
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleRequestRegisterHive(evalB)}
+                        className="flex-1 py-2 px-3 bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-xl text-xs font-bold transition-colors cursor-pointer text-center shadow-xs"
+                      >
+                        {requiresHiveSafetyConfirmation(evalB)
+                          ? 'Cadastrar (c/ Aviso)'
+                          : '+ Cadastrar Colmeia'}
+                      </button>
+                    ))}
                 </div>
               </div>
             )}
@@ -1264,18 +1319,24 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
                     </tr>
                     <tr className="hover:bg-stone-50/50 dark:hover:bg-stone-800/30">
                       <td className="p-3 font-semibold text-stone-600 dark:text-stone-400">Modelo de Caixa</td>
-                      <td className="p-3 font-medium text-stone-800 dark:text-stone-200">{speciesAObj.recommendedBoxModel}</td>
-                      <td className="p-3 font-medium text-stone-800 dark:text-stone-200">{speciesBObj.recommendedBoxModel}</td>
+                      <td className="p-3 font-medium text-stone-800 dark:text-stone-200">
+                        {boxA.text}
+                        {!boxA.isNonCultivated && <span className="block text-[10px] text-stone-500 italic">{boxA.shortNote}</span>}
+                      </td>
+                      <td className="p-3 font-medium text-stone-800 dark:text-stone-200">
+                        {boxB.text}
+                        {!boxB.isNonCultivated && <span className="block text-[10px] text-stone-500 italic">{boxB.shortNote}</span>}
+                      </td>
                     </tr>
                     <tr className="hover:bg-stone-50/50 dark:hover:bg-stone-800/30">
                       <td className="p-3 font-semibold text-stone-600 dark:text-stone-400">Produção Anual de Mel</td>
-                      <td className="p-3 font-bold text-amber-700 dark:text-amber-400">{speciesAObj.honeyYieldPerYear}</td>
-                      <td className="p-3 font-bold text-amber-700 dark:text-amber-400">{speciesBObj.honeyYieldPerYear}</td>
+                      <td className="p-3 font-medium text-stone-700 dark:text-stone-300">{honeyA.text}</td>
+                      <td className="p-3 font-medium text-stone-700 dark:text-stone-300">{honeyB.text}</td>
                     </tr>
                     <tr className="hover:bg-stone-50/50 dark:hover:bg-stone-800/30">
-                      <td className="p-3 font-semibold text-stone-600 dark:text-stone-400">Nível de Manejo</td>
-                      <td className="p-3 capitalize">Manejo {speciesAObj.difficulty}</td>
-                      <td className="p-3 capitalize">Manejo {speciesBObj.difficulty}</td>
+                      <td className="p-3 font-semibold text-stone-600 dark:text-stone-400">Segurança / Manejo</td>
+                      <td className="p-3">{MANAGEMENT_SAFETY_META[evalA.managementSafety].label}</td>
+                      <td className="p-3">{MANAGEMENT_SAFETY_META[evalB.managementSafety].label}</td>
                     </tr>
                     <tr className="hover:bg-stone-50/50 dark:hover:bg-stone-800/30">
                       <td className="p-3 font-semibold text-stone-600 dark:text-stone-400">Temperamento</td>
@@ -1283,14 +1344,14 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
                       <td className="p-3 capitalize">{speciesBObj.aggressiveness}</td>
                     </tr>
                     <tr className="hover:bg-stone-50/50 dark:hover:bg-stone-800/30">
-                      <td className="p-3 font-semibold text-stone-600 dark:text-stone-400">Raio de Vôo</td>
-                      <td className="p-3">{speciesAObj.flightRange || '—'}</td>
-                      <td className="p-3">{speciesBObj.flightRange || '—'}</td>
+                      <td className="p-3 font-semibold text-stone-600 dark:text-stone-400">Raio de Voo</td>
+                      <td className="p-3">{flightA.text}</td>
+                      <td className="p-3">{flightB.text}</td>
                     </tr>
                     <tr className="hover:bg-stone-50/50 dark:hover:bg-stone-800/30">
-                      <td className="p-3 font-semibold text-stone-600 dark:text-stone-400">Região / Bioma</td>
-                      <td className="p-3">{speciesAObj.region || speciesAObj.biome || '—'}</td>
-                      <td className="p-3">{speciesBObj.region || speciesBObj.biome || '—'}</td>
+                      <td className="p-3 font-semibold text-stone-600 dark:text-stone-400">Distribuição (Brasil)</td>
+                      <td className="p-3">{distA.fullText}</td>
+                      <td className="p-3">{distB.fullText}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -1336,6 +1397,17 @@ export const SimilarSpeciesComparisonModal: React.FC<SimilarSpeciesComparisonMod
         </div>
       )}
 
+      {/* Confirmation modal for defensive species */}
+      <HiveRegistrationSafetyModal
+        species={safetyModalSpecies}
+        isOpen={Boolean(safetyModalSpecies)}
+        onClose={() => setSafetyModalSpecies(null)}
+        onConfirmProceed={(speciesId) => {
+          setSafetyModalSpecies(null);
+          onClose();
+          onSelectSpeciesForNewHive?.(speciesId);
+        }}
+      />
     </div>
   );
 };

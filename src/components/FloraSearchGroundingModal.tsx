@@ -332,15 +332,15 @@ export const FloraSearchGroundingModal: React.FC<FloraSearchGroundingModalProps>
             <div>
               <div className="flex items-center space-x-2">
                 <h2 className="font-bold text-base sm:text-lg font-serif text-emerald-100">
-                  Pesquisa Google Grounding: Flora & Abelhas Sem Ferrão
+                  Pesquisa Botânica: Flora & Abelhas Sem Ferrão
                 </h2>
                 <span className="hidden sm:inline-flex items-center space-x-1 bg-emerald-500/30 text-emerald-200 text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-emerald-400/30">
                   <ShieldCheck className="w-3 h-3 text-emerald-300" />
-                  <span>Google Search Grounding</span>
+                  <span>Base Curada Local</span>
                 </span>
               </div>
               <p className="text-xs text-emerald-300/80">
-                Instruções detalhadas de cuidados, cultivo, manejo de caixas e fotos validadas em tempo real
+                Consulta rápida de cultivo, pasto floral e catálogo Raízer na base local do app (sem custo externo)
               </p>
             </div>
           </div>
@@ -453,12 +453,12 @@ export const FloraSearchGroundingModal: React.FC<FloraSearchGroundingModalProps>
               {loading ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>Pesquisando no Google...</span>
+                  <span>Consultando catálogo...</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4 text-emerald-300" />
-                  <span>Buscar com Grounding</span>
+                  <span>Pesquisar Flora</span>
                 </>
               )}
             </button>
@@ -496,7 +496,7 @@ export const FloraSearchGroundingModal: React.FC<FloraSearchGroundingModalProps>
             <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 space-y-2 flex items-start space-x-3">
               <AlertTriangle className="w-5 h-5 text-rose-600 flex-shrink-0 mt-0.5" />
               <div className="flex-1 text-xs">
-                <h4 className="font-bold text-sm text-rose-950">Falha ao consultar a API Google Search Grounding</h4>
+                <h4 className="font-bold text-sm text-rose-950">Não foi possível concluir a pesquisa botânica</h4>
                 <p className="mt-1 leading-relaxed">{error}</p>
                 <div className="mt-3 flex gap-2">
                   <button
@@ -518,15 +518,15 @@ export const FloraSearchGroundingModal: React.FC<FloraSearchGroundingModalProps>
               </div>
               <div>
                 <h3 className="text-base sm:text-lg font-semibold text-stone-900 tracking-tight">
-                  Consultando o Google Search & Literatura Científica...
+                  Consultando a Base Curada & Catálogo Raízer...
                 </h3>
                 <p className="text-stone-500 text-xs max-w-md mx-auto mt-1 font-normal leading-relaxed">
-                  Obtendo instruções detalhadas de cultivo, cuidados de manejo, identificação visual e referências fotográficas com fontes web verificadas.
+                  Organizando fichas de cultivo, pasto floral, manejo de espécies nativas e mudas do catálogo local.
                 </p>
               </div>
               <div className="flex justify-center items-center gap-2 text-[11px] font-medium text-emerald-800">
                 <span className="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
-                <span>Google Search Grounding Ativo via Gemini 3.7 Flash</span>
+                <span>Consulta local ativa (sem consumo de cota externa)</span>
               </div>
             </div>
           )}
@@ -543,8 +543,7 @@ export const FloraSearchGroundingModal: React.FC<FloraSearchGroundingModalProps>
                   </h3>
                 </div>
                 <p className="text-stone-600 text-xs sm:text-sm leading-relaxed font-normal">
-                  Utilize o poder do <strong>Google Search Grounding</strong> para consultar dados científicos e práticos em tempo real:
-                  fichas de cultivo de plantas nectaríferas (solo, luz, poda, meses de florada) ou instruções de manejo de espécies nativas (caixas, alimentação artificial, divisão e fotos de identificação).
+                  Consulte a <strong>base botânica local do MelichefApp</strong> (sem custo de API externa) para explorar fichas de cultivo de plantas nectaríferas, pasto floral por espécie de abelha sem ferrão e referências do catálogo Raízer.
                 </p>
               </div>
 
@@ -587,7 +586,7 @@ export const FloraSearchGroundingModal: React.FC<FloraSearchGroundingModalProps>
                 <div>
                   <span className="text-[10px] uppercase tracking-wider font-semibold text-emerald-300 flex items-center space-x-1">
                     <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Pesquisa Concluída com Google Search Grounding</span>
+                    <span>Pesquisa Concluída (Base Curada Local)</span>
                   </span>
                   <h3 className="text-base sm:text-lg font-semibold text-white tracking-tight mt-0.5">
                     {result.query || searchQuery}
@@ -661,9 +660,9 @@ export const FloraSearchGroundingModal: React.FC<FloraSearchGroundingModalProps>
                   <div className="flex items-center justify-between border-b border-stone-100 pb-2">
                     <span className="font-bold text-xs uppercase tracking-wider text-emerald-900 flex items-center space-x-1.5">
                       <Globe className="w-4 h-4 text-emerald-600" />
-                      <span>Fontes Oficiais & Artigos Web Consultados ({result.sources.length})</span>
+                      <span>Referências Recomendadas ({result.sources.length})</span>
                     </span>
-                    <span className="text-[10px] text-stone-400">Verificação em tempo real via Google</span>
+                    <span className="text-[10px] text-stone-500">Fontes cadastradas na base local</span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
@@ -1086,7 +1085,7 @@ export const FloraSearchGroundingModal: React.FC<FloraSearchGroundingModalProps>
         <div className="p-3.5 bg-stone-100 border-t border-stone-200 flex items-center justify-between text-xs text-stone-500 flex-shrink-0">
           <div className="flex items-center space-x-2">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span className="font-semibold">MeliApp Grounding Botânico & Meliponicultura</span>
+            <span className="font-semibold">MeliApp Pesquisa Botânica Local & Meliponicultura</span>
           </div>
           <button
             onClick={onClose}

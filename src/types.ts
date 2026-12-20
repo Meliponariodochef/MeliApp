@@ -26,6 +26,14 @@ export interface SpeciesImageSet {
   nest?: SpeciesImageItem;
 }
 
+export type BiologicalReviewStatus = 'verificado' | 'a_verificar' | 'oculto_ate_verificar';
+
+export type ManagementSafetyClass =
+  | 'comum_docil'
+  | 'defensiva_experiente'
+  | 'nao_recomendada'
+  | 'cleptoparasita';
+
 export interface BeeSpecies {
   id: string;
   popularName: string;
@@ -61,11 +69,31 @@ export interface BeeSpecies {
   sourceCredit?: string;
   literatureReference?: string;
   nestEntranceNotes?: string;
+  bodySizeMm?: string;
+  nestingCategory?: 'oco_arvore' | 'ninho_externo' | 'cupinzeiro' | 'subterraneo';
+  fieldAlert?: {
+    type: 'caustic' | 'necrophagous' | 'defensive';
+    title: string;
+    message: string;
+  };
   similarSpeciesDiff?: {
     compareWith: string;
     description: string;
     keyPoints: string[];
   };
+  // Campos de revisão biológica, segurança de manejo e rastreabilidade científica
+  genus?: string;
+  managementSafety?: ManagementSafetyClass;
+  managementSafetyReason?: string;
+  blockDirectHiveRegistration?: boolean;
+  taxonomyStatus?: BiologicalReviewStatus;
+  taxonomySource?: string;
+  taxonomyNotes?: string;
+  quantitativeSource?: string;
+  distributionSource?: string;
+  occursNaturallyInRS?: boolean;
+  reviewStatus?: BiologicalReviewStatus;
+  auditIssues?: string[];
 }
 
 export interface Hive {
@@ -197,6 +225,36 @@ export interface FloraItem {
   approxPrice?: string;
   plantCategory?: string;
   verifiedInRaizer?: boolean;
+  // Campos de fonte primária / Catálogo Raízer (consulta registrada)
+  sourceName?: string;
+  sourceConsultedAt?: string;
+  habit?: string;
+  floweringCatalogText?: string;
+  floweringIsConditional?: boolean;
+  floralResourceCatalogText?: string;
+  cultivationIndication?: string;
+  beeVisitorsCatalog?: string;
+  catalogSynonymNote?: string;
+  catalogAlert?: string;
+  distributionLabelType?: 'ocorrencia_catalogo' | 'indicacao_cultivo' | 'a_verificar';
+  // Campos de revisão biológica, fenologia fonteada, origem e duplicidades
+  phenologyStatus?: BiologicalReviewStatus;
+  phenologySource?: string;
+  phenologyReferenceRegion?: string;
+  distributionStatus?: BiologicalReviewStatus;
+  distributionSource?: string;
+  suitableForRS?: 'sim' | 'a_verificar' | 'nao';
+  taxonomyStatus?: BiologicalReviewStatus;
+  taxonomySource?: string;
+  resourceSource?: string;
+  originStatus?: 'nativa' | 'exotica' | 'a_verificar';
+  ecologicalRiskFlag?: 'exotica_invasora' | 'toxica_verificar' | 'exotica_nao_invasora' | null;
+  ecologicalRiskNote?: string;
+  reviewStatus?: BiologicalReviewStatus;
+  mergedFromIds?: string[];
+  mergedOriginalTitles?: string[];
+  removedClaims?: string[];
+  auditIssues?: string[];
 }
 
 export interface RaizerImageResult {
@@ -241,31 +299,69 @@ export type AffiliatePlatform =
   | 'Raizer'
   | 'Outro';
 
+export type MarketplaceProductStatus = 'ativo' | 'rascunho' | 'oculto';
+export type MarketplaceShippingOrigin = 'nacional' | 'internacional';
+
 export interface MarketplaceItem {
   id: string;
   title: string;
   category: MarketplaceCategory;
-  priceBrl: number;
-  originalPriceBrl?: number; // Preço original para mostrar desconto ("De R$ X por R$ Y")
-  unit?: string; // e.g. "por unidade", "por frasco de 250ml", "kit com 5 mudas", "envelope 50g"
+  priceBrl?: number;
+  priceCheckedAt?: string; // YYYY-MM-DD — data real da consulta do preço
+  originalPriceBrl?: number; // Preço anterior real (só exibido se originalPriceCheckedAt existir)
+  originalPriceCheckedAt?: string; // YYYY-MM-DD — data do preço anterior real
+  unit?: string; // e.g. "por unidade", "kit com 5 mudas"
   sellerName: string;
-  sellerCityState: string;
+  sellerCityState?: string;
   sellerPhoneWhatsapp?: string;
   sellerEmail?: string;
-  verifiedSeller?: boolean;
-  rating?: number; // e.g. 4.9
+  verifiedSeller?: boolean; // Legado — não exibido como selo sem evidência registrada
+  rating?: number; // Só exibido se ratingVerified === true
   reviewCount?: number;
+  ratingVerified?: boolean;
   description: string;
   imageUrl: string;
-  deliveryOptions: ('Correios' | 'Entrega em Mãos' | 'Retirada no Meliponário' | 'Transportadora' | 'Download Digital' | 'Envio Internacional' | 'Frete Grátis')[];
-  condition: 'Novo' | 'Usado - Excelente Estado' | 'Artesanal' | 'Matriz Nativa Certificada' | 'Muda Enraizada' | 'Sementes Selecionadas';
+  shippingOrigin?: MarketplaceShippingOrigin; // Nacional OU Internacional (nunca ambos)
+  estimatedDelivery?: string; // Prazo estimado quando conhecido na plataforma
+  shippingFeeLabel?: string; // Informação factual de frete quando verificada
+  deliveryOptions?: ('Correios' | 'Entrega em Mãos' | 'Retirada no Meliponário' | 'Transportadora' | 'Download Digital' | 'Envio Internacional' | 'Frete Grátis')[];
+  condition?: 'Novo' | 'Usado - Excelente Estado' | 'Artesanal' | 'Matriz Nativa Certificada' | 'Muda Enraizada' | 'Sementes Selecionadas';
+  status?: MarketplaceProductStatus; // ativo | rascunho | oculto
   createdAt: string;
+  updatedAt?: string;
   featured?: boolean;
-  // Campos para Afiliados e E-commerce Parceiro (Shopee, AliExpress, Temu, TikTok Shop, etc.)
+  // Campos de curadoria e precisão biológica
+  isApisAdapted?: boolean; // Item de apicultura Apis adaptado para abelhas sem ferrão
+  apisAdaptationNote?: string; // Ressalva factual de uso em ASF
+  curationEvidence?: string; // Critério/evidência registrada pelo admin (opcional)
+  // Campos para Afiliados e Vendedor Direto com Comissão
   isAffiliate?: boolean;
+  isDirectSellerCommission?: boolean; // Link direto para o vendedor com comissão por acordo comercial (ex.: Raízer)
   affiliatePlatform?: AffiliatePlatform;
-  affiliateUrl?: string; // Link direto do afiliado com tag de rastreamento
-  discountCoupon?: string; // Cupom de desconto opcional (ex: "MELIAPP10")
+  affiliateUrl?: string; // Link direto do afiliado/produto validado
+  discountCoupon?: string; // Cupom verificável opcional
+  // Metadados botânicos complementares e alertas ecológicos (somente leitura da Flora/Catálogo)
+  scientificName?: string;
+  floweringCatalogText?: string;
+  floralResourceCatalogText?: string;
+  habit?: string;
+  ecologicalRiskFlag?: 'exotica_invasora' | 'toxica_verificar' | 'exotica_nao_invasora' | null;
+  ecologicalRiskNote?: string;
+  // Rastreabilidade de estoque/consulta Raízer e histórico de duplicidades de venda (Admin)
+  raizerStockStatus?: 'disponivel' | 'indisponivel';
+  raizerLastCheckedAt?: string; // YYYY-MM-DD — data da última verificação da página Raízer
+  mergedFromIds?: string[];
+  mergedOriginalTitles?: string[];
+  // Nota interna de comissão e controle de correção manual de link (exclusivos do admin — nunca exibidos ao público)
+  adminCommissionNote?: string;
+  affiliateLinkManuallyFixed?: boolean;
+}
+
+export interface RaizerCommissionAgreement {
+  commissionPercent: string;
+  conditions: string;
+  noExtraCostConfirmed: boolean;
+  updatedAt?: string;
 }
 
 export interface SavedAffiliateLink {
@@ -290,6 +386,7 @@ export interface AuthUser {
   photoURL?: string | null;
   emailVerified?: boolean;
   isAnonymous?: boolean;
+  isDemo?: boolean;
 }
 
 export interface UserProfile {
